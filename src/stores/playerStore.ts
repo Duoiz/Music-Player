@@ -1,8 +1,11 @@
 import { create } from 'zustand'
 import TrackPlayer, { RepeatMode as TPRepeatMode } from 'react-native-track-player'
 import type { Track, RepeatMode } from '../types'
-import { useSpectrumStore } from './spectrumStore'
-import { useAutoPlaylistStore } from './autoPlaylistStore'
+import { useDownloadStore } from './downloadStore'
+import { logFailure, useApiLogStore } from './apiLogStore'
+import { API_BASE_URL } from '../services/api'
+import { resolveTrackUrl } from '../utils/trackSource'
+import { shuffled, stepIndex, windowQueue } from '../utils/queue'
 
 interface PlayerStore {
 	// State
@@ -16,6 +19,8 @@ interface PlayerStore {
 	volume: number
 	repeatMode: RepeatMode
 	shuffleEnabled: boolean
+	/** plain-language description of the last playback problem */
+	playbackError: string | null
 
 	// Actions
 	play: (track?: Track, newQueue?: Track[]) => Promise<void>
@@ -29,7 +34,8 @@ interface PlayerStore {
 	removeFromQueue: (index: number) => Promise<void>
 	clearQueue: () => Promise<void>
 	setRepeatMode: (mode: RepeatMode) => void
-	toggleShuffle: () => void
+	toggleShuffle: () => Promise<void>
+	dismissError: () => void
 
 	// Internal state setters (called by TrackPlayer event listeners)
 	setPosition: (position: number) => void
@@ -39,6 +45,7 @@ interface PlayerStore {
 	setIsLoading: (isLoading: boolean) => void
 	setCurrentTrack: (track: Track | null) => void
 	setBuffered: (buffered: number) => void
+	setPlaybackError: (message: string | null) => void
 }
 
 /**
@@ -55,256 +62,216 @@ function toTPRepeatMode(mode: RepeatMode): TPRepeatMode {
 	}
 }
 
-export const usePlayerStore = create<PlayerStore>((set, get) => ({
-	// Initial state
-	currentTrack: null,
-	queue: [],
-	isPlaying: false,
-	isLoading: false,
-	position: 0,
-	duration: 0,
-	buffered: 0,
-	volume: 1.0,
-	repeatMode: 'off',
-	shuffleEnabled: false,
+/** Gives every track an address up front, so the player can move through the queue by itself. */
+function withUrls(tracks: Track[]): Track[] {
+	const { getLocalUri } = useDownloadStore.getState()
+	return tracks
+		.map((t) => ({ ...t, url: resolveTrackUrl(t, getLocalUri(t.id), API_BASE_URL) }))
+		.filter((t) => t.url)
+}
 
-	// Play a track (or resume if no track provided), optionally setting the category queue
-	play: async (track, newQueue) => {
+const toNative = (t: Track) => ({
+	id: t.id,
+	url: t.url,
+	title: t.title,
+	artist: t.artist,
+	artwork: t.artwork,
+	duration: t.duration,
+})
+
+/** the queue order from before shuffle was switched on */
+let unshuffled: Track[] | null = null
+
+export const usePlayerStore = create<PlayerStore>((set, get) => {
+	/** Replaces everything after the current song, in the app and in the native player. */
+	const replaceUpcoming = async (upcoming: Track[]) => {
+		const { queue, currentTrack } = get()
+		const at = queue.findIndex((t) => t.id === currentTrack?.id)
+		if (at < 0) return
+		set({ queue: [...queue.slice(0, at + 1), ...upcoming] })
+		await TrackPlayer.removeUpcomingTracks()
+		if (upcoming.length > 0) await TrackPlayer.add(upcoming.map(toNative))
+	}
+
+	const jumpTo = async (index: number) => {
+		const track = get().queue[index]
+		if (!track) return
+		set({ currentTrack: track, position: 0, playbackError: null })
+		await TrackPlayer.skip(index)
+		await TrackPlayer.play()
+	}
+
+	const step = async (direction: 1 | -1) => {
+		const { queue, currentTrack, repeatMode } = get()
+		const at = queue.findIndex((t) => t.id === currentTrack?.id)
+		const target = stepIndex(at, direction, queue.length, repeatMode === 'all')
+		if (target !== null) await jumpTo(target)
+		else if (direction === -1) await TrackPlayer.seekTo(0)
+	}
+
+	/** Player calls can fail (service not ready, bad file); report instead of crashing. */
+	const guarded = async (work: () => Promise<void>) => {
 		try {
-			if (track) {
-				set({ isLoading: true })
-				// Record track play count & recency for auto-playlist anti-staleness weighting
-				useAutoPlaylistStore.getState().recordPlay(track.id)
-				// Trigger background spectrum analysis/load in parallel with stream buffering
-				useSpectrumStore.getState().loadSpectrum(track.id).catch(() => {})
+			await work()
+		} catch (error) {
+			set({ isLoading: false, playbackError: logFailure('playback', error).message })
+		}
+	}
 
-				// If track.url is empty or missing, attempt to resolve from API
-				if (!track.url || typeof track.url !== 'string' || track.url.trim() === '') {
-					try {
-						const { getStreamUrl } = await import('../services/api')
-						const stream = await getStreamUrl(track.id)
-						track.url = stream.streamUrl
-					} catch (streamErr) {
-						console.warn('Cannot resolve stream URL for track:', track.id, streamErr)
-					}
-				}
+	return {
+		// Initial state
+		currentTrack: null,
+		queue: [],
+		isPlaying: false,
+		isLoading: false,
+		position: 0,
+		duration: 0,
+		buffered: 0,
+		volume: 1.0,
+		repeatMode: 'off',
+		shuffleEnabled: false,
+		playbackError: null,
 
-				if (!track.url || typeof track.url !== 'string' || track.url.trim() === '') {
-					console.warn('Cannot play track: URL is empty or invalid', track)
-					set({ isLoading: false })
+		// Play a track (or resume if no track provided), optionally setting the category queue
+		play: (track, newQueue) =>
+			guarded(async () => {
+				if (!track) {
+					await TrackPlayer.play()
+					set({ isPlaying: true })
 					return
 				}
 
-				// Determine queue:
-				// If newQueue is passed and non-empty, use it.
-				// Otherwise, if existing queue already contains this track, preserve existing queue!
-				// Otherwise fallback to [track].
-				let updatedQueue = newQueue
-				if (!updatedQueue || updatedQueue.length === 0) {
-					const existingQueue = get().queue
-					if (existingQueue.some((t) => t.id === track.id)) {
-						updatedQueue = existingQueue
-					} else {
-						updatedQueue = [track]
-					}
-				}
+				set({ isLoading: true, playbackError: null })
+				const existing = get().queue
+				const source = newQueue?.length
+					? newQueue
+					: existing.some((t) => t.id === track.id)
+						? existing
+						: [track]
 
-				// Check if TrackPlayer already has this exact queue loaded
-				const validTracks = updatedQueue.filter(
-					(t) => t.url && typeof t.url === 'string' && t.url.trim() !== ''
-				)
-				const trackIndex = validTracks.findIndex((t) => t.id === track.id)
+				const playable = withUrls(source)
+				const found = playable.findIndex((t) => t.id === track.id)
+				if (found < 0) throw new Error(`Playback failed: no file for track ${track.id}`)
 
-				let queueAlreadyLoaded = false
-				try {
-					const currentTPQueue = await TrackPlayer.getQueue()
-					if (
-						currentTPQueue.length === validTracks.length &&
-						currentTPQueue.length > 1 &&
-						currentTPQueue.every((t, i) => String(t.id) === String(validTracks[i].id))
-					) {
-						queueAlreadyLoaded = true
-					}
-				} catch (e) {}
-
-				if (queueAlreadyLoaded && trackIndex !== -1) {
-					await TrackPlayer.skip(trackIndex)
+				const sameQueue =
+					playable.length === existing.length && playable.every((t, i) => t.id === existing[i].id)
+				if (sameQueue) {
+					await jumpTo(found)
 				} else {
+					const loaded = windowQueue(playable, found)
+					unshuffled = null
+					let items = loaded.items
+					let index = loaded.index
+					if (get().shuffleEnabled) {
+						// the chosen song first, everything else in random order
+						unshuffled = items
+						items = [items[index], ...shuffled(items.filter((_, i) => i !== index))]
+						index = 0
+					}
+					set({ queue: items, currentTrack: items[index], position: 0 })
 					await TrackPlayer.reset()
-					if (validTracks.length > 1 && trackIndex !== -1) {
-						await TrackPlayer.add(
-							validTracks.map((t) => ({
-								id: t.id,
-								url: t.url,
-								title: t.title,
-								artist: t.artist,
-								artwork: t.artwork,
-								duration: t.duration,
-							}))
-						)
-						await TrackPlayer.skip(trackIndex)
-					} else {
-						await TrackPlayer.add({
-							id: track.id,
-							url: track.url,
-							title: track.title,
-							artist: track.artist,
-							artwork: track.artwork,
-							duration: track.duration,
-						})
-					}
+					await TrackPlayer.add(items.map(toNative))
+					if (index > 0) await TrackPlayer.skip(index)
+					await TrackPlayer.setRepeatMode(toTPRepeatMode(get().repeatMode))
+					await TrackPlayer.play()
 				}
-
-				set({ currentTrack: track, queue: updatedQueue })
-				await TrackPlayer.play()
+				useApiLogStore.getState().recordSuccess('playback', 0)
 				set({ isPlaying: true, isLoading: false })
+			}),
 
-				// Ensure equalizer settings persist to the newly loaded track/ExoPlayer session
-				try {
-					const { useEQStore, applyEQToPlayer } = await import('./eqStore')
-					const { bands, isEnabled } = useEQStore.getState()
-					if (isEnabled) {
-						await new Promise((resolve) => setTimeout(resolve, 500))
-						await applyEQToPlayer(bands, isEnabled)
-					}
-				} catch (eqErr) {
-					// silent catch
-				}
-			} else {
+		pause: () =>
+			guarded(async () => {
+				await TrackPlayer.pause()
+				set({ isPlaying: false })
+			}),
+
+		resume: () =>
+			guarded(async () => {
 				await TrackPlayer.play()
 				set({ isPlaying: true })
-			}
-		} catch (error) {
-			console.error('Error playing track:', error)
-			set({ isLoading: false })
-		}
-	},
+			}),
 
-	pause: async () => {
-		await TrackPlayer.pause()
-		set({ isPlaying: false })
-	},
+		next: () => guarded(() => step(1)),
 
-	resume: async () => {
-		await TrackPlayer.play()
-		set({ isPlaying: true })
-	},
+		previous: () =>
+			guarded(async () => {
+				// If past 3 seconds, restart the current track
+				if (get().position > 3) await TrackPlayer.seekTo(0)
+				else await step(-1)
+			}),
 
-	next: async () => {
-		try {
-			const queue = get().queue
-			const currentTrack = get().currentTrack
-			if (!currentTrack || queue.length === 0) return
+		seekTo: (position) =>
+			guarded(async () => {
+				await TrackPlayer.seekTo(position)
+				set({ position })
+			}),
 
-			const currentIndex = queue.findIndex((t) => t.id === currentTrack.id)
-			let nextIndex: number
+		setVolume: (volume) =>
+			guarded(async () => {
+				await TrackPlayer.setVolume(volume)
+				set({ volume })
+			}),
 
-			if (get().shuffleEnabled) {
-				nextIndex = Math.floor(Math.random() * queue.length)
-			} else {
-				nextIndex = currentIndex + 1
-				if (nextIndex >= queue.length) {
-					if (get().repeatMode === 'all') {
-						nextIndex = 0
-					} else {
-						return // End of queue
-					}
+		addToQueue: (track) =>
+			guarded(async () => {
+				const [playable] = withUrls([track])
+				if (!playable) return
+				set({ queue: [...get().queue, playable] })
+				await TrackPlayer.add(toNative(playable))
+			}),
+
+		removeFromQueue: (index) =>
+			guarded(async () => {
+				const queue = [...get().queue]
+				queue.splice(index, 1)
+				set({ queue })
+				await TrackPlayer.remove(index)
+			}),
+
+		clearQueue: () =>
+			guarded(async () => {
+				unshuffled = null
+				set({ queue: [], currentTrack: null, isPlaying: false, position: 0, duration: 0 })
+				await TrackPlayer.reset()
+			}),
+
+		setRepeatMode: (mode) => {
+			set({ repeatMode: mode })
+			guarded(async () => {
+				await TrackPlayer.setRepeatMode(toTPRepeatMode(mode))
+			})
+		},
+
+		// Shuffling reorders what comes next, so lock-screen controls follow the same order.
+		toggleShuffle: () =>
+			guarded(async () => {
+				const enabled = !get().shuffleEnabled
+				set({ shuffleEnabled: enabled })
+				const { queue, currentTrack } = get()
+				const at = queue.findIndex((t) => t.id === currentTrack?.id)
+				if (at < 0) return
+				if (enabled) {
+					unshuffled = queue
+					await replaceUpcoming(shuffled(queue.slice(at + 1)))
+				} else if (unshuffled) {
+					const from = unshuffled.findIndex((t) => t.id === currentTrack?.id)
+					const played = new Set(queue.slice(0, at + 1).map((t) => t.id))
+					const rest = unshuffled.slice(from + 1).filter((t) => !played.has(t.id))
+					unshuffled = null
+					await replaceUpcoming(rest)
 				}
-			}
+			}),
 
-			const nextTrack = queue[nextIndex]
-			if (nextTrack) {
-				await get().play(nextTrack)
-			}
-		} catch (error) {
-			console.error('Error skipping to next:', error)
-		}
-	},
+		dismissError: () => set({ playbackError: null }),
 
-	previous: async () => {
-		try {
-			const position = get().position
-			// If past 3 seconds, restart the current track
-			if (position > 3) {
-				await TrackPlayer.seekTo(0)
-				return
-			}
-
-			const queue = get().queue
-			const currentTrack = get().currentTrack
-			if (!currentTrack || queue.length === 0) return
-
-			const currentIndex = queue.findIndex((t) => t.id === currentTrack.id)
-			let prevIndex = currentIndex - 1
-
-			if (prevIndex < 0) {
-				if (get().repeatMode === 'all') {
-					prevIndex = queue.length - 1
-				} else {
-					await TrackPlayer.seekTo(0)
-					return
-				}
-			}
-
-			const prevTrack = queue[prevIndex]
-			if (prevTrack) {
-				await get().play(prevTrack)
-			}
-		} catch (error) {
-			console.error('Error skipping to previous:', error)
-		}
-	},
-
-	seekTo: async (position) => {
-		await TrackPlayer.seekTo(position)
-		set({ position })
-	},
-
-	setVolume: async (volume) => {
-		await TrackPlayer.setVolume(volume)
-		set({ volume })
-	},
-
-	addToQueue: async (track) => {
-		const queue = get().queue
-		set({ queue: [...queue, track] })
-		await TrackPlayer.add({
-			id: track.id,
-			url: track.url,
-			title: track.title,
-			artist: track.artist,
-			artwork: track.artwork,
-			duration: track.duration,
-		})
-	},
-
-	removeFromQueue: async (index) => {
-		const queue = [...get().queue]
-		queue.splice(index, 1)
-		set({ queue })
-		await TrackPlayer.remove(index)
-	},
-
-	clearQueue: async () => {
-		set({ queue: [] })
-		await TrackPlayer.reset()
-	},
-
-	setRepeatMode: (mode) => {
-		set({ repeatMode: mode })
-		TrackPlayer.setRepeatMode(toTPRepeatMode(mode))
-	},
-
-	toggleShuffle: () => {
-		set((state) => ({ shuffleEnabled: !state.shuffleEnabled }))
-	},
-
-	// Internal setters
-	setPosition: (position) => set({ position }),
-	setDuration: (duration) => set({ duration }),
-	setProgress: (position, duration, buffered) => set({ position, duration, buffered }),
-	setIsPlaying: (isPlaying) => set({ isPlaying }),
-	setIsLoading: (isLoading) => set({ isLoading }),
-	setCurrentTrack: (currentTrack) => set({ currentTrack }),
-	setBuffered: (buffered) => set({ buffered }),
-}))
+		// Internal setters
+		setPosition: (position) => set({ position }),
+		setDuration: (duration) => set({ duration }),
+		setProgress: (position, duration, buffered) => set({ position, duration, buffered }),
+		setIsPlaying: (isPlaying) => set({ isPlaying }),
+		setIsLoading: (isLoading) => set({ isLoading }),
+		setCurrentTrack: (currentTrack) => set({ currentTrack }),
+		setBuffered: (buffered) => set({ buffered }),
+		setPlaybackError: (playbackError) => set({ playbackError }),
+	}
+})

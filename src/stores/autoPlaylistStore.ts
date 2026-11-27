@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import { persist } from 'zustand/middleware'
+import { fileStorage } from '../services/fileStorage'
 import { inferHeuristicMetadata } from '../utils/playlistGenerator'
 import type { Track, PlaylistSongMetadata, GeneratedPlaylistResult, PlaylistGenerationConfig } from '../types'
 
@@ -65,9 +65,10 @@ export const useAutoPlaylistStore = create<AutoPlaylistStore>()(
 			recordPlay: (id: string) => {
 				if (!id) return
 				set((state) => {
+					// no guessed mood here: every played song used to be filed as "chill"
 					const existing = state.songMetadata[id] || {
 						id,
-						tags: ['chill'],
+						tags: [],
 						energy: 5,
 						durationSec: 180,
 						addedAt: new Date().toISOString(),
@@ -109,7 +110,8 @@ export const useAutoPlaylistStore = create<AutoPlaylistStore>()(
 		}),
 		{
 			name: 'auto-playlist-storage',
-			storage: createJSONStorage(() => AsyncStorage),
+			storage: fileStorage(),
+			partialize: (s) => ({ songMetadata: s.songMetadata, defaultConfig: s.defaultConfig }),
 		}
 	)
 )

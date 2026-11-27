@@ -1,801 +1,360 @@
-import React, { useState, useCallback, useMemo, useRef } from 'react'
-import { Ionicons } from '@expo/vector-icons'
-import {
-	StyleSheet,
-	Text,
-	View,
-	TouchableOpacity,
-	FlatList,
-	TextInput,
-	ActivityIndicator,
-	Platform,
-	type GestureResponderEvent,
-	type LayoutChangeEvent,
-} from 'react-native'
-import { LinearGradient } from 'expo-linear-gradient'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { useTheme } from '../../src/components/ThemeProvider'
-import { GlassCard } from '../../src/components/GlassCard'
-import { BackgroundParticles } from '../../src/components/BackgroundParticles'
-import { SongListItem, SONG_ROW_HEIGHT } from '../../src/components/SongListItem'
+import React, { useCallback, useMemo, useState } from 'react'
+import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { ScreenShell, HeaderAction } from '../../src/components/kit/ScreenShell'
+import { ChoiceRow, Choice } from '../../src/components/kit/ChoiceRow'
+import { FittedWheel } from '../../src/components/kit/TripleWheel'
+import { WheelCard } from '../../src/components/kit/WheelCard'
+import { EmptyState } from '../../src/components/kit/EmptyState'
+import { SongBrowser } from '../../src/components/songs/SongBrowser'
+import { GroupBrowser } from '../../src/components/library/GroupBrowser'
 import { PlaylistModal } from '../../src/components/PlaylistModal'
-import { AutoPlaylistModal } from '../../src/components/AutoPlaylistModal'
-import { usePlayerStore } from '../../src/stores/playerStore'
 import { usePlaylistStore } from '../../src/stores/playlistStore'
 import { useDownloadStore } from '../../src/stores/downloadStore'
 import { useDeviceMediaStore } from '../../src/stores/deviceMediaStore'
-import { usePillMetrics } from '../../src/stores/layoutStore'
-import { LibraryHealthModal } from '../../src/components/LibraryHealthModal'
-import { useHapticFeedback } from '../../src/hooks/useHapticFeedback'
-import { downloadSong, deleteDownloadedSong } from '../../src/services/downloadService'
-import type { Song, Track } from '../../src/types'
+import { groupTracks } from '../../src/utils/groups'
+import { analyzeLibrary, ISSUE_LABELS, LibraryIssueKind } from '../../src/utils/libraryHealth'
 
-type TabType = 'device' | 'downloads' | 'playlists' | 'queue'
+/** Where you are in the library; each step shows at most three things. */
+type Place =
+	| { at: 'home' }
+	| { at: 'phone' }
+	| { at: 'songs' }
+	| { at: 'artists' }
+	| { at: 'albums' }
+	| { at: 'group'; by: 'artist' | 'album'; name: string }
+	| { at: 'offline' }
+	| { at: 'playlists' }
+	| { at: 'playlist'; id: string }
+	| { at: 'health' }
+	| { at: 'issues'; kind: LibraryIssueKind }
 
-const TABS: { id: TabType; label: string }[] = [
-	{ id: 'device', label: 'Device' },
-	{ id: 'downloads', label: 'Downloads' },
-	{ id: 'playlists', label: 'Playlists' },
-	{ id: 'queue', label: 'Queue' },
-]
-
-const RAIL_LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')]
-/** Only show the A–Z jump rail when the list is long enough to need it. */
-const RAIL_MIN_TRACKS = 30
-
-const toSong = (track: Track): Song => ({
-	...track,
-	videoId: track.id,
-	thumbnail: track.artwork || '',
-})
-
-const letterOf = (title: string): string => {
-	const c = title.trim().charAt(0).toUpperCase()
-	return c >= 'A' && c <= 'Z' ? c : '#'
-}
-
-const shuffleCopy = <T,>(items: T[]): T[] => {
-	const copy = items.slice()
-	for (let i = copy.length - 1; i > 0; i--) {
-		const j = Math.floor(Math.random() * (i + 1))
-		;[copy[i], copy[j]] = [copy[j], copy[i]]
+const parentOf = (place: Place): Place => {
+	switch (place.at) {
+		case 'songs':
+		case 'artists':
+		case 'albums':
+		case 'health':
+			return { at: 'phone' }
+		case 'group':
+			return { at: place.by === 'artist' ? 'artists' : 'albums' }
+		case 'playlist':
+			return { at: 'playlists' }
+		case 'issues':
+			return { at: 'health' }
+		default:
+			return { at: 'home' }
 	}
-	return copy
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Virtualized track list                                                     */
-/* -------------------------------------------------------------------------- */
-
-interface TrackListProps {
-	tracks: Track[]
-	showIndex?: boolean
-	empty: React.ReactElement
-	listRef?: React.Ref<FlatList<Song>>
-	onMenuAction: (action: 'download' | 'playlist', song: Song) => void
-}
-
-const getItemLayout = (_: unknown, index: number) => ({
-	length: SONG_ROW_HEIGHT,
-	offset: SONG_ROW_HEIGHT * index,
-	index,
-})
-
-/**
- * Windowed list of songs. Only the rows near the viewport are mounted, so a
- * library with thousands of tracks opens instantly (the old ScrollView + map
- * mounted every row up-front).
- */
-const TrackList = React.memo(function TrackList({
-	tracks,
-	showIndex = false,
-	empty,
-	listRef,
-	onMenuAction,
-}: TrackListProps) {
-	const play = usePlayerStore((s) => s.play)
-	const currentId = usePlayerStore((s) => s.currentTrack?.id)
-
-	const songs = useMemo(() => tracks.map(toSong), [tracks])
-
-	const handlePress = useCallback(
-		(song: Song) => {
-			const track = tracks.find((t) => t.id === song.id)
-			if (track) play(track, tracks)
-		},
-		[tracks, play]
-	)
-
-	const renderItem = useCallback(
-		({ item, index }: { item: Song; index: number }) => (
-			<SongListItem
-				song={item}
-				index={showIndex ? index : undefined}
-				isActive={currentId === item.id}
-				onMenuAction={onMenuAction}
-				onPress={handlePress}
-			/>
-		),
-		[showIndex, currentId, onMenuAction, handlePress]
-	)
-
-	const keyExtractor = useCallback(
-		(item: Song, index: number) => (showIndex ? `${item.id}-${index}` : item.id),
-		[showIndex]
-	)
-
-	return (
-		<FlatList
-			ref={listRef}
-			data={songs}
-			extraData={currentId}
-			renderItem={renderItem}
-			keyExtractor={keyExtractor}
-			getItemLayout={getItemLayout}
-			initialNumToRender={14}
-			maxToRenderPerBatch={10}
-			updateCellsBatchingPeriod={40}
-			windowSize={7}
-			removeClippedSubviews={Platform.OS === 'android'}
-			ListEmptyComponent={empty}
-			contentContainerStyle={styles.listContent}
-			showsVerticalScrollIndicator={false}
-			keyboardShouldPersistTaps="handled"
-		/>
-	)
-})
-
-/* -------------------------------------------------------------------------- */
-/*  A–Z jump rail                                                              */
-/* -------------------------------------------------------------------------- */
-
-interface AlphaRailProps {
-	available: Set<string>
-	onSelect: (letter: string) => void
-	color: string
-	dimColor: string
-	bubbleBackground: string
-	bubbleColor: string
-}
-
-/** Touch/drag strip on the right edge that jumps the list to a letter. */
-function AlphaRail({ available, onSelect, color, dimColor, bubbleBackground, bubbleColor }: AlphaRailProps) {
-	const [height, setHeight] = useState(0)
-	const [active, setActive] = useState<string | null>(null)
-	const lastLetter = useRef<string | null>(null)
-
-	const handleTouch = useCallback(
-		(e: GestureResponderEvent) => {
-			if (height <= 0) return
-			const y = Math.min(Math.max(e.nativeEvent.locationY, 0), height - 1)
-			const letter = RAIL_LETTERS[Math.floor((y / height) * RAIL_LETTERS.length)]
-			if (letter !== lastLetter.current) {
-				lastLetter.current = letter
-				setActive(letter)
-				onSelect(letter)
-			}
-		},
-		[height, onSelect]
-	)
-
-	const handleRelease = useCallback(() => {
-		lastLetter.current = null
-		setActive(null)
-	}, [])
-
-	return (
-		<>
-			{active && (
-				<View pointerEvents="none" style={styles.railBubbleWrap}>
-					<View style={[styles.railBubble, { backgroundColor: bubbleBackground }]}>
-						<Text style={[styles.railBubbleText, { color: bubbleColor }]}>{active}</Text>
-					</View>
-				</View>
-			)}
-			<View
-				style={styles.rail}
-				onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)}
-				onStartShouldSetResponder={() => true}
-				onMoveShouldSetResponder={() => true}
-				onResponderTerminationRequest={() => false}
-				onResponderGrant={handleTouch}
-				onResponderMove={handleTouch}
-				onResponderRelease={handleRelease}
-				onResponderTerminate={handleRelease}
-			>
-				{/* pointerEvents none so locationY is relative to the rail, not a letter */}
-				<View pointerEvents="none" style={styles.railLetters}>
-					{RAIL_LETTERS.map((l) => (
-						<Text
-							key={l}
-							style={[styles.railLetter, { color: available.has(l) ? color : dimColor }]}
-						>
-							{l}
-						</Text>
-					))}
-				</View>
-			</View>
-		</>
-	)
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Screen                                                                     */
-/* -------------------------------------------------------------------------- */
+const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
 
 export default function LibraryScreen() {
-	const theme = useTheme()
-	const isAero = theme.id === 'frutiger-aero'
-	const haptic = useHapticFeedback()
-	const queue = usePlayerStore((s) => s.queue)
-	const clearQueue = usePlayerStore((s) => s.clearQueue)
-	const play = usePlayerStore((s) => s.play)
+	const router = useRouter()
+	const [place, setPlace] = useState<Place>({ at: 'home' })
+	const [creating, setCreating] = useState(false)
 
 	const playlists = usePlaylistStore((s) => s.playlists)
-	const downloadedTracks = useDownloadStore((s) => s.downloadedTracks)
-	const isDownloaded = useDownloadStore((s) => s.isDownloaded)
-
-	const deviceTracks = useDeviceMediaStore((s) => s.deviceTracks)
+	const deletePlaylist = usePlaylistStore((s) => s.deletePlaylist)
+	const downloads = useDownloadStore((s) => s.downloadedTracks)
+	const songs = useDeviceMediaStore((s) => s.deviceTracks)
+	const duplicates = useDeviceMediaStore((s) => s.duplicates)
 	const isScanning = useDeviceMediaStore((s) => s.isScanning)
-	const scanTracks = useDeviceMediaStore((s) => s.scanTracks)
+	const status = useDeviceMediaStore((s) => s.status)
+	const message = useDeviceMediaStore((s) => s.message)
+	const scan = useDeviceMediaStore((s) => s.scanTracks)
 
-	const [activeTab, setActiveTab] = useState<TabType>('device')
-	const [modalVisible, setModalVisible] = useState(false)
-	const [selectedSong, setSelectedSong] = useState<Song | null>(null)
-	const [viewingPlaylistId, setViewingPlaylistId] = useState<string | null>(null)
-	const [deviceSearchQuery, setDeviceSearchQuery] = useState('')
-	const [autoPlaylistVisible, setAutoPlaylistVisible] = useState(false)
-
-	const deviceListRef = useRef<FlatList<Song>>(null)
-
-	// Alphabetical, so the A–Z rail maps letters to list positions.
-	const sortedDeviceTracks = useMemo(
-		() => [...deviceTracks].sort((a, b) => a.title.localeCompare(b.title)),
-		[deviceTracks]
+	const artists = useMemo(() => groupTracks(songs, 'artist'), [songs])
+	const albums = useMemo(() => groupTracks(songs, 'album'), [songs])
+	const offline = useMemo(() => [...downloads].sort((a, b) => a.title.localeCompare(b.title)), [downloads])
+	const issues = useMemo(
+		() => (place.at === 'health' || place.at === 'issues' ? analyzeLibrary(songs, duplicates) : []),
+		[place.at, songs, duplicates]
 	)
 
-	const filteredDeviceTracks = useMemo(() => {
-		const q = deviceSearchQuery.trim().toLowerCase()
-		if (!q) return sortedDeviceTracks
-		return sortedDeviceTracks.filter(
-			(t) =>
-				t.title.toLowerCase().includes(q) ||
-				t.artist.toLowerCase().includes(q) ||
-				(t.album && t.album.toLowerCase().includes(q))
-		)
-	}, [sortedDeviceTracks, deviceSearchQuery])
-
-	// First list index for each letter, for the jump rail.
-	const letterIndex = useMemo(() => {
-		const map = new Map<string, number>()
-		filteredDeviceTracks.forEach((t, i) => {
-			const l = letterOf(t.title)
-			if (!map.has(l)) map.set(l, i)
-		})
-		return map
-	}, [filteredDeviceTracks])
-	const availableLetters = useMemo(() => new Set(letterIndex.keys()), [letterIndex])
-
-	const handleRailSelect = useCallback(
-		(letter: string) => {
-			// Land on the requested letter, or the next one that has songs.
-			const start = RAIL_LETTERS.indexOf(letter)
-			for (let i = start; i < RAIL_LETTERS.length; i++) {
-				const index = letterIndex.get(RAIL_LETTERS[i])
-				if (index !== undefined) {
-					deviceListRef.current?.scrollToIndex({ index, animated: false })
-					return
-				}
-			}
-			// Past the last populated letter — jump to the end.
-			const last = filteredDeviceTracks.length - 1
-			if (last >= 0) deviceListRef.current?.scrollToIndex({ index: last, animated: false })
-		},
-		[letterIndex, filteredDeviceTracks.length]
+	// the phone's back button goes up one level before leaving the tab
+	useFocusEffect(
+		useCallback(() => {
+			const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+				if (place.at === 'home') return false
+				setPlace(parentOf(place))
+				return true
+			})
+			return () => subscription.remove()
+		}, [place])
 	)
 
-	const handleMenuAction = useCallback(
-		(action: 'download' | 'playlist', song: Song) => {
-			if (action === 'playlist') {
-				setSelectedSong(song)
-				setModalVisible(true)
-			} else if (action === 'download') {
-				if (isDownloaded(song.id)) {
-					deleteDownloadedSong(song.id)
-				} else {
-					downloadSong(song)
-				}
-			}
-		},
-		[isDownloaded]
-	)
+	const scanAction: HeaderAction = { icon: 'refresh', label: 'Scan phone', onPress: scan, busy: isScanning }
+	const mixAction: HeaderAction = { icon: 'sparkles', label: 'Smart mix', onPress: () => router.push('/mix') }
 
-	const handleScanDevice = useCallback(async () => {
-		haptic.medium()
-		await scanTracks()
-	}, [haptic, scanTracks])
+	let title = 'Library'
+	let subtitle: string | undefined
+	let actions: HeaderAction[] = []
+	let body: React.ReactNode = null
 
-	const handlePlayAllDevice = useCallback(() => {
-		if (filteredDeviceTracks.length > 0) {
-			haptic.light()
-			play(filteredDeviceTracks[0], filteredDeviceTracks)
+	/** Explains an empty phone library and offers the right next step. */
+	const renderScanState = () => {
+		if (isScanning) {
+			return <EmptyState icon="scan" busy title="Looking for music…" message="Reading MP3, M4A, FLAC and more." />
 		}
-	}, [filteredDeviceTracks, haptic, play])
-
-	const handleShuffleDevice = useCallback(() => {
-		if (filteredDeviceTracks.length > 0) {
-			haptic.light()
-			const shuffled = shuffleCopy(filteredDeviceTracks)
-			play(shuffled[0], shuffled)
-		}
-	}, [filteredDeviceTracks, haptic, play])
-
-	const handleSelectTab = useCallback(
-		(tab: TabType) => {
-			haptic.selection()
-			setActiveTab(tab)
-			setViewingPlaylistId(null)
-		},
-		[haptic]
-	)
-
-	const viewingPlaylist = viewingPlaylistId
-		? playlists.find((p) => p.id === viewingPlaylistId)
-		: undefined
-
-	const accent = theme.colors.accentPrimary
-	const pillBackground = isAero ? 'rgba(0, 180, 255, 0.25)' : accent + '25'
-	const pm = usePillMetrics()
-	const [healthVisible, setHealthVisible] = useState(false)
-	const fieldBackground = isAero ? 'rgba(10, 45, 75, 0.55)' : theme.colors.controlBackground
-	const titleStyle = isAero
-		? {
-				color: 'rgba(230,250,255,1)',
-				fontSize: 30,
-				fontFamily: 'Rajdhani_700Bold',
-				textShadowColor: 'rgba(0,0,0,0.6)',
-				textShadowOffset: { width: 0, height: 2 },
-				textShadowRadius: 6,
-				textTransform: 'lowercase' as const,
-			}
-		: { color: theme.colors.textPrimary, fontSize: 26, fontWeight: '800' as const }
-
-	const renderEmpty = (
-		title: string,
-		subtitle: string,
-		icon: keyof typeof Ionicons.glyphMap,
-		actionButton?: React.ReactNode
-	) => (
-		<GlassCard style={styles.emptyCard} intensity="light" variant={isAero ? 'dark' : 'default'}>
-			<Ionicons name={icon} size={44} color={isAero ? 'rgba(0,180,255,0.7)' : theme.colors.textMuted} />
-			<Text
-				style={[
-					styles.emptyTitle,
-					{
-						color: theme.colors.textPrimary,
-						fontFamily: theme.typography.fontFamily,
-						textShadowColor: theme.typography.textShadowColor,
-						textShadowOffset: theme.typography.textShadowOffset,
-						textShadowRadius: theme.typography.textShadowRadius,
-					},
-				]}
-			>
-				{title}
-			</Text>
-			<Text style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}>{subtitle}</Text>
-			{actionButton}
-		</GlassCard>
-	)
-
-	/* ----------------------------- header actions ---------------------------- */
-
-	const pill = (
-		icon: keyof typeof Ionicons.glyphMap,
-		label: string,
-		onPress: () => void,
-		opts?: { loading?: boolean; disabled?: boolean }
-	) => (
-		<TouchableOpacity
-			style={[
-				styles.pill,
-				{
-					backgroundColor: pillBackground,
-					borderColor: accent,
-					paddingHorizontal: pm.paddingHorizontal,
-					paddingVertical: pm.paddingVertical,
-					borderRadius: pm.borderRadius,
-				},
-			]}
-			onPress={onPress}
-			disabled={opts?.disabled}
-		>
-			{opts?.loading ? (
-				<ActivityIndicator size="small" color={accent} />
-			) : (
-				<Ionicons name={icon} size={pm.iconSize} color={accent} />
-			)}
-			<Text style={[styles.pillText, { color: accent, fontSize: pm.fontSize }]}>{label}</Text>
-		</TouchableOpacity>
-	)
-
-	const renderHeaderActions = () => {
-		if (activeTab === 'device') {
+		if (status === 'blocked') {
 			return (
-				<View style={styles.headerActionsRow}>
-					{deviceTracks.length > 0 && pill('shield-checkmark-outline', 'Check', () => setHealthVisible(true))}
-					{pill('refresh', isScanning ? 'Scanning' : 'Scan', handleScanDevice, {
-						loading: isScanning,
-						disabled: isScanning,
-					})}
-				</View>
-			)
-		}
-		if (activeTab === 'queue' && queue.length > 0) {
-			return pill('trash-outline', 'Clear', () => clearQueue())
-		}
-		if (activeTab === 'playlists' && !viewingPlaylistId) {
-			return (
-				<View style={styles.headerActionsRow}>
-					{pill('sparkles', 'Smart Mix', () => {
-						haptic.medium()
-						setAutoPlaylistVisible(true)
-					})}
-					{pill('add', 'New', () => setModalVisible(true))}
-				</View>
-			)
-		}
-		return null
-	}
-
-	/* ------------------------------- tab bodies ------------------------------ */
-
-	const renderDeviceToolbar = () =>
-		deviceTracks.length > 0 ? (
-			<View style={styles.toolbar}>
-				<View style={[styles.searchBox, { backgroundColor: fieldBackground, borderColor: theme.colors.divider }]}>
-					<Ionicons name="search" size={16} color={theme.colors.textSecondary} />
-					<TextInput
-						value={deviceSearchQuery}
-						onChangeText={setDeviceSearchQuery}
-						placeholder={`Search ${deviceTracks.length.toLocaleString()} songs`}
-						placeholderTextColor={theme.colors.textMuted}
-						style={[styles.searchInput, { color: theme.colors.textPrimary }]}
-						returnKeyType="search"
-					/>
-					{deviceSearchQuery.length > 0 && (
-						<TouchableOpacity onPress={() => setDeviceSearchQuery('')} hitSlop={8}>
-							<Ionicons name="close-circle" size={16} color={theme.colors.textMuted} />
-						</TouchableOpacity>
-					)}
-				</View>
-				<TouchableOpacity
-					style={[styles.iconBtn, { backgroundColor: accent }]}
-					onPress={handlePlayAllDevice}
-					accessibilityLabel="Play all"
-				>
-					<Ionicons name="play" size={18} color={theme.colors.textOnAccent} />
-				</TouchableOpacity>
-				<TouchableOpacity
-					style={[styles.iconBtn, { backgroundColor: pillBackground, borderColor: accent, borderWidth: 1 }]}
-					onPress={handleShuffleDevice}
-					accessibilityLabel="Shuffle all"
-				>
-					<Ionicons name="shuffle" size={18} color={accent} />
-				</TouchableOpacity>
-			</View>
-		) : null
-
-	const renderDeviceBody = () => {
-		if (isScanning && deviceTracks.length === 0) {
-			return (
-				<View style={styles.emptyWrap}>
-					<GlassCard style={styles.emptyCard} intensity="light" variant={isAero ? 'dark' : 'default'}>
-						<ActivityIndicator size="large" color={accent} />
-						<Text style={[styles.emptyTitle, { color: theme.colors.textPrimary }]}>
-							Scanning device storage…
-						</Text>
-						<Text style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}>
-							Searching for local MP3, M4A and FLAC files.
-						</Text>
-					</GlassCard>
-				</View>
-			)
-		}
-		if (deviceTracks.length === 0) {
-			return (
-				<View style={styles.emptyWrap}>
-					{renderEmpty(
-						'No MP3s detected',
-						'Scan your device to find music in your Downloads or Music folders.',
-						'musical-notes-outline',
-						<TouchableOpacity
-							style={[styles.prominentBtn, { backgroundColor: accent }]}
-							onPress={handleScanDevice}
-						>
-							<Ionicons name="scan-outline" size={18} color={theme.colors.textOnAccent} />
-							<Text style={[styles.prominentBtnText, { color: theme.colors.textOnAccent }]}>Scan device</Text>
-						</TouchableOpacity>
-					)}
-				</View>
-			)
-		}
-		return (
-			<View style={styles.listArea}>
-				<TrackList
-					tracks={filteredDeviceTracks}
-					empty={renderEmpty('No matching songs', 'Try a different title or artist.', 'search')}
-					listRef={deviceListRef}
-					onMenuAction={handleMenuAction}
+				<EmptyState
+					icon="lock-closed-outline"
+					title="Music access is off"
+					message="Turn on the audio permission in Settings, then scan again."
+					actionLabel="Open Settings"
+					onAction={() => Linking.openSettings()}
 				/>
-				{filteredDeviceTracks.length >= RAIL_MIN_TRACKS && (
-					<AlphaRail
-						available={availableLetters}
-						onSelect={handleRailSelect}
-						color={accent}
-						dimColor={theme.colors.textMuted + '66'}
-						bubbleBackground={accent}
-						bubbleColor={theme.colors.textOnAccent}
-					/>
-				)}
-			</View>
-		)
-	}
-
-	const renderPlaylistsBody = () => {
-		if (viewingPlaylistId) {
-			if (!viewingPlaylist) return null
-			return (
-				<View style={styles.listArea}>
-					<TrackList
-						tracks={viewingPlaylist.tracks}
-						showIndex
-						empty={renderEmpty('Playlist is empty', 'Add songs to this playlist.', 'musical-notes')}
-						onMenuAction={handleMenuAction}
-					/>
-				</View>
 			)
 		}
+		if (status === 'unavailable') {
+			return (
+				<EmptyState
+					icon="construct-outline"
+					title="This build can't scan"
+					message="Install the newest app build to read music from your phone."
+				/>
+			)
+		}
+		const problem =
+			status === 'denied' ? 'Allow audio access to list your songs.' : status === 'error' ? message : null
 		return (
-			<FlatList
-				data={playlists}
-				keyExtractor={(p) => p.id}
-				renderItem={({ item }) => (
-					<TouchableOpacity style={styles.playlistRow} onPress={() => setViewingPlaylistId(item.id)}>
-						<Ionicons name="list" size={24} color={accent} />
-						<View style={styles.playlistInfo}>
-							<Text style={[styles.playlistName, { color: theme.colors.textPrimary }]}>{item.name}</Text>
-							<Text style={[styles.playlistCount, { color: theme.colors.textSecondary }]}>
-								{item.tracks.length} {item.tracks.length === 1 ? 'song' : 'songs'}
-							</Text>
-						</View>
-						<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />
-					</TouchableOpacity>
-				)}
-				ListEmptyComponent={renderEmpty(
-					'No playlists',
-					'Create one with New, or let Smart Mix build one for you.',
-					'list'
-				)}
-				contentContainerStyle={styles.listContent}
-				showsVerticalScrollIndicator={false}
+			<EmptyState
+				icon="musical-notes-outline"
+				title={status === 'ok' ? 'No audio files found' : 'Find your music'}
+				message={
+					problem ??
+					(status === 'ok'
+						? 'Copy songs into your Music or Download folder, then scan again.'
+						: 'Scan the phone for MP3s and other songs.')
+				}
+				actionLabel={status ? 'Scan again' : 'Scan phone'}
+				onAction={scan}
 			/>
 		)
 	}
 
-	const renderBody = () => {
-		switch (activeTab) {
-			case 'device':
-				return renderDeviceBody()
-			case 'downloads':
-				return (
-					<View style={styles.listArea}>
-						<TrackList
-							tracks={downloadedTracks}
-							empty={renderEmpty('No downloads', 'Download songs to listen offline.', 'cloud-offline')}
-							onMenuAction={handleMenuAction}
+	switch (place.at) {
+		case 'home': {
+			actions = [mixAction]
+			const choices: Choice<'phone' | 'offline' | 'playlists'>[] = [
+				{
+					id: 'phone',
+					label: 'On this phone',
+					icon: 'phone-portrait-outline',
+					hint: songs.length > 0 ? count(songs.length, 'song') : 'Scan for MP3s',
+				},
+				{ id: 'offline', label: 'Saved offline', icon: 'cloud-done-outline', hint: count(downloads.length, 'download') },
+				{ id: 'playlists', label: 'Playlists', icon: 'list-outline', hint: count(playlists.length, 'playlist') },
+			]
+			body = (
+				<View style={styles.center}>
+					<ChoiceRow stacked choices={choices} onSelect={(at) => setPlace({ at })} />
+				</View>
+			)
+			break
+		}
+		case 'phone': {
+			title = 'On this phone'
+			subtitle = songs.length > 0 ? count(songs.length, 'song') : undefined
+			actions =
+				songs.length > 0
+					? [
+							{ icon: 'shield-checkmark-outline', label: 'Library check', onPress: () => setPlace({ at: 'health' }) },
+							scanAction,
+						]
+					: [scanAction]
+			// a failed rescan keeps the old songs, so say why it failed
+			if (songs.length > 0 && status && status !== 'ok') subtitle = message ?? 'The last scan did not finish'
+			body =
+				songs.length === 0 || isScanning ? (
+					renderScanState()
+				) : (
+					<View style={styles.center}>
+						<ChoiceRow
+							stacked
+							choices={[
+								{ id: 'songs', label: 'Songs', icon: 'musical-note-outline', hint: count(songs.length, 'song') },
+								{ id: 'artists', label: 'Artists', icon: 'person-outline', hint: count(artists.length, 'artist') },
+								{ id: 'albums', label: 'Albums & folders', icon: 'disc-outline', hint: count(albums.length, 'group') },
+							]}
+							onSelect={(at) => setPlace({ at })}
 						/>
 					</View>
 				)
-			case 'playlists':
-				return renderPlaylistsBody()
-			case 'queue':
-				return (
-					<View style={styles.listArea}>
-						<TrackList
-							tracks={queue}
-							showIndex
-							empty={renderEmpty('Queue is empty', 'Play a song to see it here.', 'list')}
-							onMenuAction={handleMenuAction}
-						/>
-					</View>
+			break
+		}
+		case 'songs':
+			title = 'Songs'
+			subtitle = count(songs.length, 'song')
+			body = <SongBrowser tracks={songs} sorted />
+			break
+		case 'artists':
+		case 'albums': {
+			const groups = place.at === 'artists' ? artists : albums
+			const by = place.at === 'artists' ? 'artist' : 'album'
+			title = place.at === 'artists' ? 'Artists' : 'Albums & folders'
+			subtitle = count(groups.length, by)
+			body = (
+				<GroupBrowser
+					groups={groups}
+					icon={by === 'artist' ? 'person' : 'disc'}
+					onOpen={(name) => setPlace({ at: 'group', by, name })}
+				/>
+			)
+			break
+		}
+		case 'group': {
+			const group = (place.by === 'artist' ? artists : albums).find((g) => g.name === place.name)
+			title = place.name
+			subtitle = group ? count(group.tracks.length, 'song') : undefined
+			body = group ? <SongBrowser tracks={group.tracks} /> : <EmptyState icon="help-outline" title="Nothing here now" />
+			break
+		}
+		case 'offline':
+			title = 'Saved offline'
+			subtitle = count(offline.length, 'download')
+			body =
+				offline.length === 0 ? (
+					<EmptyState
+						icon="cloud-download-outline"
+						title="No downloads yet"
+						message="Search for a song, open its options and choose Download."
+						actionLabel="Search"
+						onAction={() => router.push('/')}
+					/>
+				) : (
+					<SongBrowser tracks={offline} sorted />
 				)
+			break
+		case 'playlists':
+			title = 'Playlists'
+			subtitle = count(playlists.length, 'playlist')
+			actions = [{ icon: 'add', label: 'New playlist', onPress: () => setCreating(true) }, mixAction]
+			body =
+				playlists.length === 0 ? (
+					<EmptyState
+						icon="list-outline"
+						title="No playlists yet"
+						message="Make one yourself, or let Smart mix build it."
+						actionLabel="New playlist"
+						onAction={() => setCreating(true)}
+					/>
+				) : (
+						<FittedWheel
+							items={playlists}
+							keyOf={(p) => p.id}
+							maxItemSize={108}
+							showCounter
+							label="Playlists"
+							onActivate={(p) => setPlace({ at: 'playlist', id: p.id })}
+							renderItem={(p, focused) => (
+								<WheelCard
+									title={p.name}
+									subtitle={count(p.tracks.length, 'song')}
+									artwork={p.tracks.find((t) => t.artwork)?.artwork}
+									icon="list"
+									focused={focused}
+								/>
+							)}
+						/>
+				)
+			break
+		case 'playlist': {
+			const playlist = playlists.find((p) => p.id === place.id)
+			title = playlist?.name ?? 'Playlist'
+			subtitle = playlist ? `${count(playlist.tracks.length, 'song')} · hold a song to remove it` : undefined
+			if (playlist) {
+				actions = [
+					{
+						icon: 'trash-outline',
+						label: 'Delete playlist',
+						onPress: () =>
+							Alert.alert('Delete playlist?', `"${playlist.name}" will be removed. Your songs stay.`, [
+								{ text: 'Cancel', style: 'cancel' },
+								{
+									text: 'Delete',
+									style: 'destructive',
+									onPress: () => {
+										setPlace({ at: 'playlists' })
+										deletePlaylist(playlist.id)
+									},
+								},
+							]),
+					},
+				]
+			}
+			body =
+				playlist && playlist.tracks.length > 0 ? (
+					<SongBrowser tracks={playlist.tracks} playlistId={playlist.id} />
+				) : (
+					<EmptyState icon="musical-notes-outline" title="Playlist is empty" message="Add songs from any song's options." />
+				)
+			break
+		}
+		case 'health': {
+			title = 'Library check'
+			subtitle = issues.length === 0 ? 'Everything looks healthy' : count(issues.length, 'possible issue')
+			const of = (kind: LibraryIssueKind) => issues.filter((i) => i.kind === kind).length
+			body = (
+				<View style={styles.center}>
+					<ChoiceRow
+						stacked
+						choices={(['broken', 'missing-info', 'duplicate'] as LibraryIssueKind[]).map((kind) => ({
+							id: kind,
+							label: ISSUE_LABELS[kind],
+							icon:
+								kind === 'broken' ? 'warning-outline' : kind === 'duplicate' ? 'copy-outline' : 'pricetag-outline',
+							hint: count(of(kind), 'song'),
+						}))}
+						onSelect={(kind) => setPlace({ at: 'issues', kind })}
+					/>
+				</View>
+			)
+			break
+		}
+		case 'issues': {
+			const list = issues.filter((i) => i.kind === place.kind)
+			title = ISSUE_LABELS[place.kind]
+			subtitle = count(list.length, 'song')
+			body =
+				list.length === 0 ? (
+					<EmptyState icon="checkmark-circle-outline" title="Nothing to fix" />
+				) : (
+						<FittedWheel
+							items={list}
+							keyOf={(i, n) => `${i.track.id}-${n}`}
+							maxItemSize={100}
+							showCounter
+							label={ISSUE_LABELS[place.kind]}
+							onActivate={(i) => Alert.alert(i.track.title, `${i.detail}\n\n${i.track.filePath ?? ''}`)}
+							renderItem={(i, focused) => (
+								<WheelCard title={i.track.title} subtitle={i.detail} icon="document-outline" focused={focused} />
+							)}
+						/>
+				)
+			break
 		}
 	}
 
 	return (
-		<LinearGradient
-			colors={theme.colors.backgroundGradient as [string, string, ...string[]]}
-			start={theme.colors.backgroundGradientStart}
-			end={theme.colors.backgroundGradientEnd}
-			style={styles.container}
+		<ScreenShell
+			title={title}
+			subtitle={subtitle}
+			actions={actions}
+			onBack={place.at === 'home' ? undefined : () => setPlace(parentOf(place))}
 		>
-			<BackgroundParticles />
-			<SafeAreaView style={styles.safeArea} edges={['top']}>
-				{/* Pinned header: stays on screen while the list scrolls */}
-				<View style={styles.header}>
-					<View style={styles.titleRow}>
-						{viewingPlaylist ? (
-							<TouchableOpacity
-								onPress={() => setViewingPlaylistId(null)}
-								style={styles.backRow}
-								hitSlop={8}
-							>
-								<Ionicons name="chevron-back" size={24} color={theme.colors.textPrimary} />
-								<Text style={[styles.title, titleStyle, { flexShrink: 1 }]} numberOfLines={1}>
-									{viewingPlaylist.name}
-								</Text>
-							</TouchableOpacity>
-						) : (
-							<Text style={[styles.title, titleStyle]}>Library</Text>
-						)}
-						{renderHeaderActions()}
-					</View>
-
-					<View style={styles.tabsContainer}>
-						{TABS.map((tab) => {
-							const isActive = activeTab === tab.id
-							return (
-								<TouchableOpacity
-									key={tab.id}
-									style={[styles.tab, isActive && { backgroundColor: accent }]}
-									onPress={() => handleSelectTab(tab.id)}
-								>
-									<Text
-										numberOfLines={1}
-										style={[
-											styles.tabText,
-											isActive
-												? { color: theme.colors.textOnAccent, fontWeight: '700' }
-												: { color: theme.colors.textSecondary },
-										]}
-									>
-										{tab.label}
-									</Text>
-								</TouchableOpacity>
-							)
-						})}
-					</View>
-
-					{activeTab === 'device' && renderDeviceToolbar()}
-				</View>
-
-				<View style={styles.body}>{renderBody()}</View>
-			</SafeAreaView>
-
-			<PlaylistModal
-				visible={modalVisible}
-				onClose={() => setModalVisible(false)}
-				song={selectedSong}
-			/>
-
-			<AutoPlaylistModal visible={autoPlaylistVisible} onClose={() => setAutoPlaylistVisible(false)} />
-			<LibraryHealthModal visible={healthVisible} onClose={() => setHealthVisible(false)} />
-		</LinearGradient>
+			{/* a new key per place gives each list a fresh position */}
+			<View key={JSON.stringify(place)} style={styles.fill}>
+				{body}
+			</View>
+			<PlaylistModal visible={creating} song={null} onClose={() => setCreating(false)} />
+		</ScreenShell>
 	)
 }
 
 const styles = StyleSheet.create({
-	container: { flex: 1 },
-	safeArea: { flex: 1 },
-	body: { flex: 1 },
-	listArea: { flex: 1 },
-	// Room for the floating mini-player + tab bar
-	listContent: { paddingHorizontal: 16, paddingBottom: 150 },
-
-	header: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 10 },
-	titleRow: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'space-between',
-		minHeight: 38,
-		gap: 8,
-	},
-	title: { letterSpacing: -0.5 },
-	backRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
-	headerActionsRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-
-	pill: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingHorizontal: 12,
-		paddingVertical: 7,
-		borderRadius: 16,
-		borderWidth: 1,
-		gap: 6,
-	},
-	pillText: { fontSize: 12, fontWeight: '700' },
-
-	tabsContainer: { flexDirection: 'row', gap: 6 },
-	tab: {
-		flex: 1,
-		paddingVertical: 8,
-		borderRadius: 18,
-		alignItems: 'center',
-		backgroundColor: 'rgba(255,255,255,0.1)',
-	},
-	tabText: { fontSize: 12 },
-
-	toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-	searchBox: {
-		flex: 1,
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingHorizontal: 12,
-		height: 38,
-		borderRadius: 19,
-		borderWidth: 1,
-		gap: 6,
-	},
-	searchInput: { flex: 1, fontSize: 13, padding: 0 },
-	iconBtn: {
-		width: 38,
-		height: 38,
-		borderRadius: 19,
-		alignItems: 'center',
-		justifyContent: 'center',
-	},
-
-	// A–Z rail
-	rail: {
-		position: 'absolute',
-		right: 0,
-		top: 8,
-		bottom: 150,
-		width: 26,
-		justifyContent: 'center',
-	},
-	railLetters: { flex: 1, justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 },
-	railLetter: { fontSize: 10, fontWeight: '700', lineHeight: 12 },
-	railBubbleWrap: {
-		...StyleSheet.absoluteFillObject,
-		alignItems: 'center',
-		justifyContent: 'center',
-		zIndex: 5,
-	},
-	railBubble: {
-		width: 72,
-		height: 72,
-		borderRadius: 36,
-		alignItems: 'center',
-		justifyContent: 'center',
-		opacity: 0.92,
-	},
-	railBubbleText: { fontSize: 34, fontWeight: '800' },
-
-	emptyCard: { alignItems: 'center', paddingVertical: 32, gap: 10, marginTop: 12 },
-	emptyWrap: { paddingHorizontal: 16 },
-	emptyTitle: { fontSize: 17, fontWeight: '700' },
-	emptySubtitle: { fontSize: 13, textAlign: 'center', lineHeight: 18, paddingHorizontal: 16 },
-	prominentBtn: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingHorizontal: 18,
-		paddingVertical: 10,
-		borderRadius: 20,
-		gap: 8,
-		marginTop: 6,
-	},
-	prominentBtnText: { fontSize: 14, fontWeight: '700' },
-
-	playlistRow: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingVertical: 14,
-		borderBottomWidth: 1,
-		borderBottomColor: 'rgba(255,255,255,0.05)',
-		gap: 12,
-	},
-	playlistInfo: { flex: 1 },
-	playlistName: { fontSize: 16, fontWeight: '500' },
-	playlistCount: { fontSize: 12, marginTop: 2 },
+	fill: { flex: 1 },
+	center: { flex: 1, justifyContent: 'center' },
 })

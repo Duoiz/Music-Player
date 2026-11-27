@@ -6,6 +6,7 @@ import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useRouter } from 'expo-router'
 import { useTheme } from './ThemeProvider'
+import { LiquidGlassSurface, useLiquidGlassEnabled } from './glass/LiquidGlass'
 import { usePlayerStore } from '../stores/playerStore'
 
 /**
@@ -20,7 +21,14 @@ const MiniPlayerProgressBar = React.memo(function MiniPlayerProgressBar() {
 	const progress = duration > 0 ? Math.min(Math.max((position / duration) * 100, 0), 100) : 0
 
 	return (
-		<View style={[styles.progressBar, { backgroundColor: theme.colors.progressTrack }]}>
+		<View
+			style={[
+				styles.progressBar,
+				{ backgroundColor: theme.colors.progressTrack },
+				// keep the line inside the rounded ends of the glass capsule
+				!!theme.liquidGlass && styles.liquidProgressBar,
+			]}
+		>
 			<LinearGradient
 				colors={theme.colors.progressFillGradient as [string, string, ...string[]]}
 				start={{ x: 0, y: 0 }}
@@ -33,6 +41,7 @@ const MiniPlayerProgressBar = React.memo(function MiniPlayerProgressBar() {
 
 export function MiniPlayer() {
 	const theme = useTheme()
+	const liquidGlassEnabled = useLiquidGlassEnabled()
 	const router = useRouter()
 	const currentTrack = usePlayerStore((s) => s.currentTrack)
 	const isPlaying = usePlayerStore((s) => s.isPlaying)
@@ -165,6 +174,16 @@ export function MiniPlayer() {
 		</>
 	)
 
+	if (liquidGlassEnabled) {
+		return (
+			<TouchableOpacity style={styles.container} onPress={() => router.push('/player')} activeOpacity={0.9}>
+				<LiquidGlassSurface radius={32} tint={0.5} opacity={0.85}>
+					{content}
+				</LiquidGlassSurface>
+			</TouchableOpacity>
+		)
+	}
+
 	return (
 		<TouchableOpacity
 			style={[
@@ -208,6 +227,10 @@ const styles = StyleSheet.create({
 	progressBar: {
 		height: 2,
 		width: '100%',
+	},
+	liquidProgressBar: {
+		width: 'auto',
+		marginHorizontal: 30,
 	},
 	progressFill: {
 		height: '100%',

@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useIsFocused } from 'expo-router'
 import { useTheme } from './ThemeProvider'
+import { LiquidBackdrop } from './glass/LiquidGlass'
 
 interface ParticleProps {
 	index: number
@@ -101,6 +102,9 @@ export function BackgroundParticles() {
 	// Tab screens stay mounted after first visit; without this, every visited
 	// tab keeps running its own set of looping animations in the background.
 	const isFocused = useIsFocused()
+
+	// Liquid glass themes use this background slot for the wallpaper their glass refracts
+	if (theme.liquidGlass) return <LiquidBackdrop />
 
 	// Only render for Frutiger Aero to save performance on other themes
 	if (theme.id !== 'frutiger-aero' || !isFocused) return null

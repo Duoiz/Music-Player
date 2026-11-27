@@ -1,106 +1,93 @@
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native'
-import * as FileSystem from 'expo-file-system/legacy'
+import { logFailure, useApiLogStore } from '../stores/apiLogStore'
 import type { Track } from '../types'
 
 const { MediaScannerModule } = NativeModules
 
 /**
- * Requests device media audio permissions according to Android version.
+ * - ok: tracks holds what is on the phone (it may be empty)
+ * - denied: permission refused this time
+ * - blocked: permission refused for good; only Settings can change it
+ * - unavailable: this app build has no scanner
+ * - error: the scan failed
  */
-export async function requestMediaPermissions(): Promise<boolean> {
-	if (Platform.OS !== 'android') {
-		return true
-	}
+export type ScanStatus = 'ok' | 'denied' | 'blocked' | 'unavailable' | 'error'
 
-	try {
-		const androidVersion = Platform.Version
-		if (typeof androidVersion === 'number' && androidVersion >= 33) {
-			const granted = await PermissionsAndroid.request(
-				PermissionsAndroid.PERMISSIONS.READ_MEDIA_AUDIO,
-				{
-					title: 'Music Access Permission',
-					message: 'This app needs access to your audio files to scan and play MP3 songs stored on your device.',
-					buttonPositive: 'Allow',
-					buttonNegative: 'Deny',
-				}
-			)
-			return granted === PermissionsAndroid.RESULTS.GRANTED
-		} else {
-			const granted = await PermissionsAndroid.request(
-				PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
-				{
-					title: 'Storage Access Permission',
-					message: 'This app needs access to your storage to scan and play MP3 songs stored on your device.',
-					buttonPositive: 'Allow',
-					buttonNegative: 'Deny',
-				}
-			)
-			return granted === PermissionsAndroid.RESULTS.GRANTED
-		}
-	} catch (err) {
-		console.warn('[MediaScanner] Error requesting audio permissions:', err)
-		return false
+export interface ScanResult {
+	status: ScanStatus
+	tracks: Track[]
+	message?: string
+}
+
+async function requestMediaPermission(): Promise<'ok' | 'denied' | 'blocked'> {
+	const modern = typeof Platform.Version === 'number' && Platform.Version >= 33
+	const permission = modern
+		? PermissionsAndroid.PERMISSIONS.READ_MEDIA_AUDIO
+		: PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE
+
+	if (await PermissionsAndroid.check(permission)) return 'ok'
+	const answer = await PermissionsAndroid.request(permission, {
+		title: 'Find the music on your phone',
+		message: 'Allow access to audio files so MP3 and other songs can be listed and played.',
+		buttonPositive: 'Allow',
+		buttonNegative: 'Not now',
+	})
+	if (answer === PermissionsAndroid.RESULTS.GRANTED) return 'ok'
+	return answer === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ? 'blocked' : 'denied'
+}
+
+interface NativeTrack {
+	id?: string
+	url?: string
+	filePath?: string
+	title?: string
+	artist?: string
+	album?: string
+	genre?: string
+	folder?: string
+	duration?: number
+	artwork?: string
+	size?: number
+}
+
+export function toTrack(item: NativeTrack, index: number): Track {
+	const path = item.filePath || undefined
+	const parts = (path ?? '').split('/').filter(Boolean)
+	return {
+		id: item.id || `local_${path ?? index}`,
+		url: item.url || path || '',
+		title: item.title?.trim() || 'Unknown Title',
+		artist: item.artist?.trim() || 'Unknown Artist',
+		album: item.album?.trim() || 'Unknown Album',
+		genre: item.genre?.trim() || undefined,
+		folder: item.folder || parts[parts.length - 2] || undefined,
+		duration: item.duration || 0,
+		artwork: item.artwork || '',
+		size: item.size,
+		filePath: path,
 	}
 }
 
-/**
- * Scans the device for audio files (.mp3, .m4a, .flac, .wav).
- * Uses high-performance native MediaStore query when available,
- * and falls back to local app directories when native module is unavailable.
- */
-export async function scanDeviceAudio(): Promise<Track[]> {
-	const hasPermission = await requestMediaPermissions()
-	if (!hasPermission && Platform.OS === 'android') {
-		console.warn('[MediaScanner] Permission to read media audio was denied')
-		return []
+/** Lists the audio files on the phone. Never throws; the status says what happened. */
+export async function scanDeviceAudio(): Promise<ScanResult> {
+	if (Platform.OS !== 'android' || !MediaScannerModule?.scanAudioFiles) {
+		logFailure('scan', new Error('MediaScannerModule is not part of this build'), { kind: 'unsupported' })
+		return { status: 'unavailable', tracks: [] }
 	}
 
-	// 1. Try native MediaScannerModule
-	if (MediaScannerModule?.scanAudioFiles) {
-		try {
-			const rawTracks: any[] = await MediaScannerModule.scanAudioFiles()
-			if (Array.isArray(rawTracks) && rawTracks.length > 0) {
-				return rawTracks.map((item, idx) => ({
-					id: item.id || `local_${idx}`,
-					url: item.url || item.filePath,
-					title: item.title || 'Unknown Title',
-					artist: item.artist || 'Unknown Artist',
-					album: item.album || 'Unknown Album',
-					duration: item.duration || 0,
-					artwork: item.artwork && item.artwork.length > 0 ? item.artwork : '',
-				}))
-			}
-		} catch (err) {
-			console.warn('[MediaScanner] Native scanAudioFiles error, falling back to FS scan:', err)
-		}
-	}
-
-	// 2. Fallback: Scan app downloads and document directory
-	const fallbackTracks: Track[] = []
+	const startedAt = Date.now()
 	try {
-		const downloadsDir = `${FileSystem.documentDirectory}downloads/`
-		const dirInfo = await FileSystem.getInfoAsync(downloadsDir)
-		if (dirInfo.exists && dirInfo.isDirectory) {
-			const files = await FileSystem.readDirectoryAsync(downloadsDir)
-			for (const file of files) {
-				if (file.toLowerCase().endsWith('.mp3') || file.toLowerCase().endsWith('.m4a')) {
-					const fileUri = `${downloadsDir}${file}`
-					const nameWithoutExt = file.replace(/\.[^/.]+$/, '')
-					fallbackTracks.push({
-						id: `local_fs_${file}`,
-						url: fileUri,
-						title: nameWithoutExt,
-						artist: 'Offline Audio',
-						album: 'Downloads',
-						duration: 180,
-						artwork: '',
-					})
-				}
-			}
+		const permission = await requestMediaPermission()
+		if (permission !== 'ok') {
+			logFailure('scan', new Error(`Audio permission ${permission}`), { kind: 'permission' })
+			return { status: permission, tracks: [] }
 		}
-	} catch (fsErr) {
-		console.warn('[MediaScanner] Fallback FS scan error:', fsErr)
+		const found: NativeTrack[] = await MediaScannerModule.scanAudioFiles()
+		const tracks = (Array.isArray(found) ? found : []).map(toTrack).filter((t) => t.url)
+		useApiLogStore.getState().recordSuccess('scan', Date.now() - startedAt)
+		return { status: 'ok', tracks }
+	} catch (error) {
+		const friendly = logFailure('scan', error, { durationMs: Date.now() - startedAt })
+		return { status: 'error', tracks: [], message: friendly.message }
 	}
-
-	return fallbackTracks
 }

@@ -4,6 +4,7 @@ import { BlurView } from 'expo-blur'
 import { LinearGradient } from 'expo-linear-gradient'
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, Easing } from 'react-native-reanimated'
 import { useTheme } from './ThemeProvider'
+import { LiquidGlassSurface, useLiquidGlassEnabled } from './glass/LiquidGlass'
 
 interface GlassCardProps {
 	children: React.ReactNode
@@ -12,6 +13,11 @@ interface GlassCardProps {
 	variant?: 'default' | 'dark'
 	/** Stretch to fill the parent's height (use with a flex:1 style). */
 	fill?: boolean
+	/**
+	 * Allow wallpaper refraction on liquid glass themes. Turn off for cards that
+	 * float over other content, such as modals, where the wallpaper is not behind them.
+	 */
+	refract?: boolean
 }
 
 /**
@@ -22,8 +28,9 @@ interface GlassCardProps {
  * - Neomorphism: Solid bg with dual shadows (no blur)
  * - Skeuomorphism: Solid metallic bg with textured border (no blur)
  */
-export function GlassCard({ children, style, intensity = 'medium', variant = 'default', fill = false }: GlassCardProps) {
+export function GlassCard({ children, style, intensity = 'medium', variant = 'default', fill = false, refract = true }: GlassCardProps) {
 	const theme = useTheme()
+	const liquidGlassEnabled = useLiquidGlassEnabled()
 	const shadow = intensity === 'light'
 		? theme.metrics.shadowLight
 		: intensity === 'heavy'
@@ -44,7 +51,8 @@ export function GlassCard({ children, style, intensity = 'medium', variant = 'de
 	const fluidOpacity = useSharedValue(0.6)
 	
 	useEffect(() => {
-		if (theme.id === 'liquid-glass') {
+		// the refracting pane replaces this shimmer, so don't animate it unseen
+		if (theme.id === 'liquid-glass' && !(liquidGlassEnabled && refract)) {
 			fluidOpacity.value = withRepeat(
 				withSequence(
 					withTiming(1, { duration: 4000, easing: Easing.inOut(Easing.ease) }),
@@ -54,11 +62,22 @@ export function GlassCard({ children, style, intensity = 'medium', variant = 'de
 				true
 			)
 		}
-	}, [theme.id])
+	}, [theme.id, liquidGlassEnabled, refract, fluidOpacity])
 
 	const fluidStyle = useAnimatedStyle(() => ({
 		opacity: fluidOpacity.value,
 	}))
+
+	// Liquid glass: a refracting pane over the screen wallpaper
+	if (liquidGlassEnabled && refract) {
+		return (
+			<LiquidGlassSurface radius={theme.metrics.borderRadiusLarge} style={style}>
+				<View style={[styles.fill, fill && styles.grow, { padding: theme.metrics.cardPadding }]}>
+					{children}
+				</View>
+			</LiquidGlassSurface>
+		)
+	}
 
 	// For themes that use blur (glass effect)
 	if (theme.useBlur) {

@@ -3,6 +3,7 @@ package com.music.player
 import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.media.MediaScannerConnection
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -15,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
+import java.security.MessageDigest
 
 class MediaScannerModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
 
@@ -43,15 +45,28 @@ class MediaScannerModule(reactContext: ReactApplicationContext) : ReactContextBa
         }
     }
 
+    private fun hasAudioPermission(): Boolean {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            android.Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            android.Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    }
+
     @ReactMethod
     fun scanAudioFiles(promise: Promise) {
         scope.launch {
+            if (!hasAudioPermission()) {
+                promise.reject("PERMISSION_DENIED", "Audio permission denied")
+                return@launch
+            }
             try {
                 val results = Arguments.createArray()
                 val seenPaths = HashSet<String>()
 
                 // 1. Query Android MediaStore
-                val projection = arrayOf(
+                val projection = mutableListOf(
                     MediaStore.Audio.Media._ID,
                     MediaStore.Audio.Media.TITLE,
                     MediaStore.Audio.Media.ARTIST,
@@ -61,22 +76,30 @@ class MediaScannerModule(reactContext: ReactApplicationContext) : ReactContextBa
                     MediaStore.Audio.Media.ALBUM_ID,
                     MediaStore.Audio.Media.SIZE
                 )
+                // the genre column only exists from Android 11
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    projection.add(MediaStore.Audio.Media.GENRE)
+                }
 
-                val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0) OR " +
-                        "(${MediaStore.Audio.Media.DATA} LIKE '%.mp3') OR " +
-                        "(${MediaStore.Audio.Media.DATA} LIKE '%.m4a') OR " +
-                        "(${MediaStore.Audio.Media.DATA} LIKE '%.flac') OR " +
-                        "(${MediaStore.Audio.Media.DATA} LIKE '%.wav')"
+                // anything marked as music, or with an audio file ending, but never alert sounds
+                val extensionMatch = SUPPORTED_EXTENSIONS.joinToString(" OR ") {
+                    "${MediaStore.Audio.Media.DATA} LIKE '%.$it'"
+                }
+                val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR $extensionMatch) AND " +
+                        "${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND " +
+                        "${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND " +
+                        "${MediaStore.Audio.Media.IS_ALARM} = 0"
 
                 val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
                 val contentResolver = context.contentResolver
                 var cursor: Cursor? = null
+                var queryError: Exception? = null
 
                 try {
                     cursor = contentResolver.query(
                         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        projection,
+                        projection.toTypedArray(),
                         selection,
                         null,
                         sortOrder
@@ -91,14 +114,19 @@ class MediaScannerModule(reactContext: ReactApplicationContext) : ReactContextBa
                         val dataColumn = it.getColumnIndex(MediaStore.Audio.Media.DATA)
                         val albumIdColumn = it.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
                         val sizeColumn = it.getColumnIndex(MediaStore.Audio.Media.SIZE)
+                        val genreColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            it.getColumnIndex(MediaStore.Audio.Media.GENRE)
+                        } else {
+                            -1
+                        }
 
                         while (it.moveToNext()) {
                             val id = it.getLong(idColumn)
                             val dataPath = if (dataColumn != -1) it.getString(dataColumn) ?: "" else ""
                             val size = if (sizeColumn != -1) it.getLong(sizeColumn) else 0L
 
-                            // Skip files under 100KB (typically ringtones/notifications)
-                            if (size in 1..102400) continue
+                            // skip empty and broken files (alert sounds are excluded by the query)
+                            if (size in 1..MIN_BYTES) continue
 
                             val rawTitle = if (titleColumn != -1) it.getString(titleColumn) else null
                             val rawArtist = if (artistColumn != -1) it.getString(artistColumn) else null
@@ -148,6 +176,8 @@ class MediaScannerModule(reactContext: ReactApplicationContext) : ReactContextBa
                                 putString("contentUri", contentUri)
                                 putString("filePath", dataPath)
                                 putString("artwork", artworkUri)
+                                putString("genre", if (genreColumn != -1) it.getString(genreColumn) ?: "" else "")
+                                putString("folder", File(dataPath).parentFile?.name ?: "")
                                 putDouble("size", size.toDouble())
                                 putBoolean("isLocal", true)
                             }
@@ -156,6 +186,7 @@ class MediaScannerModule(reactContext: ReactApplicationContext) : ReactContextBa
                         }
                     }
                 } catch (e: Exception) {
+                    queryError = e
                     Log.e("MediaScanner", "Error querying MediaStore: ${e.message}", e)
                 } finally {
                     cursor?.close()
@@ -163,6 +194,13 @@ class MediaScannerModule(reactContext: ReactApplicationContext) : ReactContextBa
 
                 // 2. Direct folder fallback for unindexed files in Music & Download folders
                 scanCommonDirectories(results, seenPaths)
+
+                // report a failed query instead of pretending the phone has no music
+                val failure = queryError
+                if (failure != null && results.size() == 0) {
+                    promise.reject("SCAN_ERROR", "MediaStore query failed: ${failure.message}", failure)
+                    return@launch
+                }
 
                 Log.i("MediaScanner", "Scanned ${results.size()} local audio files")
                 promise.resolve(results)
@@ -176,17 +214,19 @@ class MediaScannerModule(reactContext: ReactApplicationContext) : ReactContextBa
     private fun scanCommonDirectories(results: WritableArray, seenPaths: HashSet<String>) {
         val candidateDirs = listOf(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            File(Environment.getExternalStorageDirectory(), "Music"),
-            File(Environment.getExternalStorageDirectory(), "Download")
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         )
-
-        val supportedExtensions = setOf("mp3", "m4a", "flac", "wav")
+        val unindexed = mutableListOf<String>()
 
         for (dir in candidateDirs) {
-            if (dir != null && dir.exists() && dir.isDirectory) {
-                scanDirRecursive(dir, results, seenPaths, supportedExtensions, 0)
+            if (dir.exists() && dir.isDirectory) {
+                scanDirRecursive(dir, results, seenPaths, unindexed, 0)
             }
+        }
+
+        // ask Android to index what it missed, so it appears with full details next time
+        if (unindexed.isNotEmpty()) {
+            MediaScannerConnection.scanFile(context, unindexed.toTypedArray(), null, null)
         }
     }
 
@@ -194,62 +234,81 @@ class MediaScannerModule(reactContext: ReactApplicationContext) : ReactContextBa
         dir: File,
         results: WritableArray,
         seenPaths: HashSet<String>,
-        supportedExtensions: Set<String>,
+        unindexed: MutableList<String>,
         depth: Int
     ) {
-        if (depth > 3) return // Avoid deeply nested folders
+        if (depth > MAX_DEPTH) return // Avoid deeply nested folders
         val files = dir.listFiles() ?: return
 
         for (file in files) {
             if (file.isDirectory && !file.name.startsWith(".")) {
-                scanDirRecursive(file, results, seenPaths, supportedExtensions, depth + 1)
+                scanDirRecursive(file, results, seenPaths, unindexed, depth + 1)
             } else if (file.isFile) {
                 val ext = file.extension.lowercase()
                 val path = file.absolutePath.lowercase()
 
-                if (supportedExtensions.contains(ext) && !seenPaths.contains(path)) {
-                    if (file.length() < 102400) continue // Skip under 100KB
+                if (SUPPORTED_EXTENSIONS.contains(ext) && !seenPaths.contains(path)) {
+                    if (file.length() <= MIN_BYTES) continue
 
                     seenPaths.add(path)
-                    val id = "file_${file.name.hashCode().toLong() and 0x7fffffffL}"
-                    val title = file.nameWithoutExtension
-                    var artist = "Local Device"
-                    var durationSec = 180
-
-                    try {
-                        val retriever = MediaMetadataRetriever()
-                        retriever.setDataSource(file.absolutePath)
-                        val metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-                        val metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                        val metaDuration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-
-                        if (!metaTitle.isNullOrBlank()) title.apply { }
-                        if (!metaArtist.isNullOrBlank()) artist = metaArtist
-                        metaDuration?.toLongOrNull()?.let { ms ->
-                            durationSec = Math.round(ms / 1000.0).toInt()
-                        }
-                        retriever.release()
-                    } catch (e: Exception) {
-                        // MediaMetadataRetriever failed, use defaults
-                    }
-
-                    val trackMap = Arguments.createMap().apply {
-                        putString("id", "local_$id")
-                        putString("title", title)
-                        putString("artist", artist)
-                        putString("album", "Device Storage")
-                        putInt("duration", durationSec)
-                        putString("url", Uri.fromFile(file).toString())
-                        putString("contentUri", "")
-                        putString("filePath", file.absolutePath)
-                        putString("artwork", "")
-                        putDouble("size", file.length().toDouble())
-                        putBoolean("isLocal", true)
-                    }
-
-                    results.pushMap(trackMap)
+                    unindexed.add(file.absolutePath)
+                    results.pushMap(describeFile(file))
                 }
             }
         }
+    }
+
+    /** Reads the tags of a file Android hasn't indexed. Missing tags fall back to the file name. */
+    private fun describeFile(file: File): WritableMap {
+        var title: String? = null
+        var artist: String? = null
+        var album: String? = null
+        var genre: String? = null
+        var durationSec = 0
+
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+            genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let {
+                durationSec = Math.round(it / 1000.0).toInt()
+            }
+        } catch (e: Exception) {
+            Log.w("MediaScanner", "No tags for ${file.name}: ${e.message}")
+        } finally {
+            retriever.release()
+        }
+
+        return Arguments.createMap().apply {
+            // the full path keeps ids apart when two folders hold files with one name
+            putString("id", "local_file_${stableHash(file.absolutePath)}")
+            putString("title", title?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension)
+            putString("artist", artist?.takeIf { it.isNotBlank() } ?: "Unknown Artist")
+            putString("album", album?.takeIf { it.isNotBlank() } ?: "Unknown Album")
+            putString("genre", genre ?: "")
+            putString("folder", file.parentFile?.name ?: "")
+            putInt("duration", durationSec)
+            putString("url", Uri.fromFile(file).toString())
+            putString("contentUri", "")
+            putString("filePath", file.absolutePath)
+            putString("artwork", "")
+            putDouble("size", file.length().toDouble())
+            putBoolean("isLocal", true)
+        }
+    }
+
+    private fun stableHash(text: String): String =
+        MessageDigest.getInstance("SHA-1")
+            .digest(text.toByteArray())
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        val SUPPORTED_EXTENSIONS = listOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus")
+        const val MIN_BYTES = 10_240L
+        const val MAX_DEPTH = 6
     }
 }

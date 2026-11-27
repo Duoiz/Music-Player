@@ -1,5 +1,6 @@
 const { execFile } = require('child_process')
 const path = require('path')
+const { redactSecrets } = require('./safety')
 let ffmpegStatic = null
 try {
 	ffmpegStatic = require('ffmpeg-static')
@@ -65,7 +66,7 @@ async function getSpectrumEnvelope(videoId, streamUrl) {
 			const result = await new Promise((resolve, reject) => {
 				execFile('python', args, { maxBuffer: 10 * 1024 * 1024, timeout: 60000 }, (err, stdout, stderr) => {
 					if (err) {
-						return reject(new Error(`Spectrum analysis failed: ${err.message}. Stderr: ${stderr}`))
+						return reject(new Error(redactSecrets(`Spectrum analysis failed: ${err.message}. Stderr: ${stderr}`)))
 					}
 					try {
 						const parsed = JSON.parse(stdout)

@@ -1,12 +1,10 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { NativeModules, Platform } from 'react-native'
-import TrackPlayer from 'react-native-track-player'
 import type { EQBand, BeatPulseConfig } from '../types'
-import { DEFAULT_EQ_BANDS, EQ_PRESETS, EQ_MIN_GAIN, EQ_MAX_GAIN } from '../constants/eqPresets'
-
-const { TrackPlayerModule } = NativeModules
+import { DEFAULT_EQ_BANDS, EQ_PRESETS } from '../constants/eqPresets'
+import { EQ_FREQUENCIES, LEGACY_FREQUENCIES, clampGain, resampleCurve } from '../audio/eqCurve'
+import { applyAudioFx, type FxEngine } from '../services/audioFx'
 
 export const DEFAULT_BEAT_PULSE_CONFIG: BeatPulseConfig = {
 	enabled: true,
@@ -24,121 +22,99 @@ interface EQStore {
 	bands: EQBand[]
 	activePreset: string
 	isEnabled: boolean
+	/** extra low-end punch, 0 to 1 */
+	punch: number
+	/** what the device is actually using; not persisted */
+	engine: FxEngine
 	beatPulse: BeatPulseConfig
 
 	// Actions
 	setBandGain: (index: number, gain: number) => void
+	setPunch: (punch: number) => void
 	applyPreset: (presetId: string) => void
 	resetEQ: () => void
 	toggleEQ: () => void
+	/** push the current settings to the audio session again */
+	syncEngine: () => Promise<void>
 	setBeatPulseConfig: (config: Partial<BeatPulseConfig>) => void
 }
 
-export const applyEQToPlayer = async (bands: EQBand[], enabled: boolean) => {
-	if (Platform.OS !== 'android') return
-	try {
-		const gains = bands.map(b => b.gain)
-		console.log(`[EQ] applyEQToPlayer enabled=${enabled}, gains=${JSON.stringify(gains)}`)
-		
-		// Direct native invocation is 100% reliable regardless of JS bundling export variations
-		if (TrackPlayerModule?.setEqualizerEnabled) {
-			await TrackPlayerModule.setEqualizerEnabled(enabled)
-			if (enabled) {
-				await TrackPlayerModule.setEqualizerBands(gains)
-				if (typeof TrackPlayerModule?.setEqualizerGainCompensation === 'function') {
-					await TrackPlayerModule.setEqualizerGainCompensation(350)
-				}
-			}
-		} else if (typeof (TrackPlayer as any)?.setEqualizerEnabled === 'function') {
-			await (TrackPlayer as any).setEqualizerEnabled(enabled)
-			if (enabled) {
-				await (TrackPlayer as any).setEqualizerBands(gains)
-				if (typeof (TrackPlayer as any)?.setEqualizerGainCompensation === 'function') {
-					await (TrackPlayer as any).setEqualizerGainCompensation(350)
-				}
-			}
-		} else {
-			console.warn('[EQ] setEqualizerEnabled method not found on native module')
-		}
-	} catch (e: any) {
-		console.warn('[EQ] applyEQToPlayer caught error:', e?.message || e)
-	}
-}
-
-let eqThrottleTimer: ReturnType<typeof setTimeout> | null = null
-let pendingEQArgs: { bands: EQBand[]; enabled: boolean } | null = null
-
-export const applyEQToPlayerThrottled = (bands: EQBand[], enabled: boolean) => {
-	pendingEQArgs = { bands, enabled }
-	if (!eqThrottleTimer) {
-		applyEQToPlayer(bands, enabled)
-		eqThrottleTimer = setTimeout(() => {
-			eqThrottleTimer = null
-			if (pendingEQArgs) {
-				applyEQToPlayer(pendingEQArgs.bands, pendingEQArgs.enabled)
-				pendingEQArgs = null
-			}
-		}, 60)
-	}
-}
+const withGains = (gains: number[]): EQBand[] =>
+	DEFAULT_EQ_BANDS.map((band, i) => ({ ...band, gain: clampGain(gains[i] ?? 0) }))
 
 export const useEQStore = create<EQStore>()(
 	persist(
 		(set, get) => ({
-			bands: [...DEFAULT_EQ_BANDS],
+			bands: withGains([]),
 			activePreset: 'flat',
 			isEnabled: false,
+			punch: 0,
+			engine: 'off',
 			beatPulse: { ...DEFAULT_BEAT_PULSE_CONFIG },
 
+			// Touching any sound control switches the equalizer on, so changes are always audible.
 			setBandGain: (index, gain) => {
-				const clampedGain = Math.min(Math.max(gain, EQ_MIN_GAIN), EQ_MAX_GAIN)
-				const newBands = [...get().bands]
-				if (newBands[index]) {
-					newBands[index] = { ...newBands[index], gain: clampedGain }
-				}
-				set({ bands: newBands, activePreset: 'custom' })
-				applyEQToPlayerThrottled(newBands, get().isEnabled)
+				const bands = get().bands.map((band, i) => (i === index ? { ...band, gain: clampGain(gain) } : band))
+				set({ bands, activePreset: 'custom', isEnabled: true })
+				get().syncEngine()
+			},
+
+			setPunch: (punch) => {
+				set({ punch: Math.min(1, Math.max(0, punch)), activePreset: 'custom', isEnabled: true })
+				get().syncEngine()
 			},
 
 			applyPreset: (presetId) => {
 				const preset = EQ_PRESETS.find((p) => p.id === presetId)
 				if (!preset) return
-
-				const newBands = get().bands.map((band, i) => ({
-					...band,
-					gain: preset.bands[i] ?? 0,
-				}))
-				set({ bands: newBands, activePreset: presetId })
-				applyEQToPlayer(newBands, get().isEnabled)
+				set({
+					bands: withGains(preset.bands),
+					punch: preset.punch,
+					activePreset: presetId,
+					isEnabled: true,
+				})
+				get().syncEngine()
 			},
 
 			resetEQ: () => {
-				const newBands = [...DEFAULT_EQ_BANDS]
-				set({
-					bands: newBands,
-					activePreset: 'flat',
-				})
-				applyEQToPlayer(newBands, get().isEnabled)
+				set({ bands: withGains([]), punch: 0, activePreset: 'flat' })
+				get().syncEngine()
 			},
 
 			toggleEQ: () => {
-				const newState = !get().isEnabled
-				set({ isEnabled: newState })
-				applyEQToPlayer(get().bands, newState)
+				set({ isEnabled: !get().isEnabled })
+				get().syncEngine()
+			},
+
+			syncEngine: async () => {
+				const { isEnabled, bands, punch } = get()
+				const engine = await applyAudioFx({ enabled: isEnabled, gains: bands.map((b) => b.gain), punch })
+				set({ engine })
 			},
 
 			setBeatPulseConfig: (config) => {
-				set({
-					beatPulse: {
-						...get().beatPulse,
-						...config,
-					},
-				})
+				set({ beatPulse: { ...get().beatPulse, ...config } })
 			},
 		}),
 		{
 			name: 'equalizer-storage',
 			storage: createJSONStorage(() => AsyncStorage),
+			version: 1,
+			partialize: ({ engine: _engine, ...state }) => state,
+			// version 0 saved five bands; stretch that curve over the ten new ones
+			migrate: (persisted, version) => {
+				const state = persisted as Partial<EQStore>
+				if (version < 1 && state.bands && state.bands.length !== EQ_FREQUENCIES.length) {
+					const old = state.bands.map((b) => b.gain)
+					state.bands = withGains(resampleCurve(LEGACY_FREQUENCIES, old, EQ_FREQUENCIES))
+					state.activePreset = 'custom'
+				}
+				return state as EQStore
+			},
+			// saved settings must reach the audio engine on every launch, not only after an edit
+			onRehydrateStorage: () => (state) => {
+				if (state?.isEnabled) state.syncEngine()
+			},
 		}
 	)
 )

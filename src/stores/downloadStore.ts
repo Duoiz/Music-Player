@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import { persist } from 'zustand/middleware'
+import { fileStorage } from '../services/fileStorage'
 import type { Track } from '../types'
 
 export interface DownloadedTrack extends Track {
@@ -14,6 +14,7 @@ interface DownloadStore {
 	removeDownloadedTrack: (id: string) => void
 	isDownloaded: (id: string) => boolean
 	getLocalUri: (id: string) => string | undefined
+	/** progress of downloads running right now; never saved */
 	activeDownloads: Record<string, number>
 	setDownloadProgress: (id: string, progress: number) => void
 	removeActiveDownload: (id: string) => void
@@ -35,20 +36,10 @@ export const useDownloadStore = create<DownloadStore>()(
 					return { activeDownloads: newActive }
 				}),
 			addDownloadedTrack: (track) =>
-				set((state) => {
-					// Replace if it already exists, otherwise add
-					const exists = state.downloadedTracks.some((t) => t.id === track.id)
-					if (exists) {
-						return {
-							downloadedTracks: state.downloadedTracks.map((t) =>
-								t.id === track.id ? track : t
-							),
-						}
-					}
-					return {
-						downloadedTracks: [...state.downloadedTracks, track],
-					}
-				}),
+				set((state) => ({
+					// replace an older copy of the same song
+					downloadedTracks: [...state.downloadedTracks.filter((t) => t.id !== track.id), track],
+				})),
 			removeDownloadedTrack: (id) =>
 				set((state) => ({
 					downloadedTracks: state.downloadedTracks.filter((t) => t.id !== id),
@@ -58,7 +49,13 @@ export const useDownloadStore = create<DownloadStore>()(
 		}),
 		{
 			name: 'download-storage',
-			storage: createJSONStorage(() => AsyncStorage),
+			storage: fileStorage(),
+			// saved progress used to leave songs stuck at "45%" after the app was closed
+			partialize: (s) => ({ downloadedTracks: s.downloadedTracks }),
+			merge: (persisted, current) => ({
+				...current,
+				downloadedTracks: (persisted as Partial<DownloadStore> | undefined)?.downloadedTracks ?? [],
+			}),
 		}
 	)
 )

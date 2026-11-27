@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { getSpectrumData } from '../services/api'
+import { isLocalTrackId } from '../utils/trackSource'
 import type { SpectrumEnvelope } from '../types'
 
 export interface DecodedEnvelope {
@@ -63,6 +64,12 @@ function decodeBase64ToNumbers(b64: string): number[] {
 	return out
 }
 
+/** Envelopes are large, so only the most recent songs are kept. */
+const MAX_CACHED_ENVELOPES = 12
+
+/** The song the visualizer should be showing right now. */
+let wantedTrackId = ''
+
 export const useSpectrumStore = create<SpectrumStore>((set, get) => ({
 	currentEnvelope: null,
 	isLoading: false,
@@ -71,15 +78,20 @@ export const useSpectrumStore = create<SpectrumStore>((set, get) => ({
 
 	loadSpectrum: async (trackId: string) => {
 		if (!trackId) return null
+		wantedTrackId = trackId
 
 		// 1. Check in-memory store cache
 		const existing = get().cache[trackId]
 		if (existing) {
-			set({ currentEnvelope: existing, error: null })
+			set({ currentEnvelope: existing, isLoading: false, error: null })
 			return existing
 		}
 
-		set({ isLoading: true, error: null })
+		// drop the previous song's data straight away so it never plays under this one
+		const isStreamed = !isLocalTrackId(trackId)
+		set({ currentEnvelope: null, isLoading: isStreamed, error: null })
+		// files on the phone have no server analysis
+		if (!isStreamed) return null
 
 		try {
 			const envelopeData: SpectrumEnvelope = await getSpectrumData(trackId)
@@ -93,24 +105,25 @@ export const useSpectrumStore = create<SpectrumStore>((set, get) => ({
 				data: decodedNumbers,
 			}
 
-			set((state) => ({
-				currentEnvelope: decoded,
-				isLoading: false,
-				cache: {
-					...state.cache,
-					[trackId]: decoded,
-				},
-			}))
+			set((state) => {
+				const entries = Object.entries(state.cache).slice(-(MAX_CACHED_ENVELOPES - 1))
+				return { cache: { ...Object.fromEntries(entries), [trackId]: decoded } }
+			})
+			// a slower reply for a song we've moved on from must not replace the current one
+			if (wantedTrackId === trackId) set({ currentEnvelope: decoded, isLoading: false })
 
 			return decoded
-		} catch (err: any) {
-			console.warn('[SpectrumStore] Failed to load spectrum for track:', trackId, err.message)
-			set({ isLoading: false, error: err.message })
+		} catch (err) {
+			// the API client has already logged this for the admin screen
+			if (wantedTrackId === trackId) {
+				set({ isLoading: false, error: err instanceof Error ? err.message : String(err) })
+			}
 			return null
 		}
 	},
 
 	clearSpectrum: () => {
+		wantedTrackId = ''
 		set({ currentEnvelope: null, error: null, isLoading: false })
 	},
 }))

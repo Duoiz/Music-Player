@@ -76,9 +76,9 @@ export function useSpectrumData(
 	const envelopeFps = useSharedValue<number>(20)
 	const envelopeBands = useSharedValue<number>(16)
 
-	// Preload spectrum whenever current track changes (skip for local files)
+	// Follow the current track (the store clears old data and skips local files)
 	useEffect(() => {
-		if (currentTrack?.id && !currentTrack.id.startsWith('local_')) {
+		if (currentTrack?.id) {
 			loadSpectrum(currentTrack.id)
 		}
 	}, [currentTrack?.id, loadSpectrum])
@@ -137,10 +137,16 @@ export function useSpectrumData(
 	}, [config.intensity, intensityMultiplier])
 
 	useEffect(() => {
-		if (isEQEnabled && bands && bands.length >= 5) {
-			subBassGain.value = Math.max(0.4, 1 + (bands[0]?.gain ?? 0) / 14)
-			midGain.value = Math.max(0.4, 1 + (((bands[1]?.gain ?? 0) + (bands[2]?.gain ?? 0)) / 2) / 14)
-			trebleGain.value = Math.max(0.4, 1 + (((bands[3]?.gain ?? 0) + (bands[4]?.gain ?? 0)) / 2) / 14)
+		if (isEQEnabled && bands.length > 0) {
+			// average the curve over each zone, by frequency so any band count works
+			const zone = (from: number, to: number) => {
+				const inside = bands.filter((b) => b.frequency >= from && b.frequency < to)
+				const mean = inside.reduce((sum, b) => sum + b.gain, 0) / (inside.length || 1)
+				return Math.max(0.4, 1 + mean / 14)
+			}
+			subBassGain.value = zone(0, 250)
+			midGain.value = zone(250, 4000)
+			trebleGain.value = zone(4000, Infinity)
 		} else {
 			subBassGain.value = 1.0
 			midGain.value = 1.0

@@ -8,6 +8,7 @@ const https = require('https')
 const { searchYouTubeMusic } = require('./services/search')
 const { extractStreamUrl } = require('./services/ytdlp')
 const { getSpectrumEnvelope } = require('./services/audioAnalysis')
+const { isValidVideoId, redactSecrets } = require('./services/safety')
 
 const app = express()
 app.set('trust proxy', true)
@@ -24,7 +25,7 @@ async function getProxyAgent() {
 			const AgentClass = mod.HttpsProxyAgent || mod.default?.HttpsProxyAgent || mod.default
 			proxyAgent = new AgentClass(PROXY_URL)
 		} catch (err) {
-			console.error('[PROXY] Error initializing proxy agent:', err.message)
+			console.error('[PROXY] Error initializing proxy agent:', redactSecrets(err.message))
 		}
 	}
 	return proxyAgent
@@ -51,6 +52,14 @@ app.use((req, res, next) => {
 	next()
 })
 
+// Reject anything that isn't a plain video id before a route can use it
+app.param('videoId', (req, res, next, videoId) => {
+	if (!isValidVideoId(videoId)) {
+		return res.status(400).json({ error: 'Invalid videoId' })
+	}
+	next()
+})
+
 // ============================================================
 // Health check
 // ============================================================
@@ -74,8 +83,8 @@ app.get('/api/search', async (req, res) => {
 
 		res.json({ results })
 	} catch (error) {
-		console.error('[SEARCH] Error:', error.message)
-		res.status(500).json({ error: 'Search failed', details: error.message })
+		console.error('[SEARCH] Error:', redactSecrets(error.message))
+		res.status(500).json({ error: 'Search failed' })
 	}
 })
 
@@ -113,8 +122,8 @@ app.get('/api/stream/:videoId', async (req, res) => {
 
 		res.json(responseInfo)
 	} catch (error) {
-		console.error('[STREAM] Error:', error.message)
-		res.status(500).json({ error: 'Stream extraction failed', details: error.message })
+		console.error('[STREAM] Error:', redactSecrets(error.message))
+		res.status(500).json({ error: 'Stream extraction failed' })
 	}
 })
 
@@ -181,7 +190,7 @@ app.get('/api/proxy/:videoId', async (req, res) => {
 			});
 
 			currentReq.on('error', (err) => {
-				console.error('[PROXY] Stream error:', err.message);
+				console.error('[PROXY] Stream error:', redactSecrets(err.message));
 				if (!res.headersSent) {
 					res.status(500).json({ error: 'Stream proxy failed' });
 				}
@@ -196,7 +205,7 @@ app.get('/api/proxy/:videoId', async (req, res) => {
 		});
 
 	} catch (error) {
-		console.error('[PROXY] Extraction error:', error.message);
+		console.error('[PROXY] Extraction error:', redactSecrets(error.message));
 		if (!res.headersSent) {
 			res.status(500).json({ error: 'Extraction failed' });
 		}
@@ -214,26 +223,20 @@ app.get('/api/spectrum/:videoId', async (req, res) => {
 		}
 
 		// 1. Resolve stream URL from cache or extract via yt-dlp
-		let streamUrl = null
-		const cachedStream = streamUrlCache.get(videoId)
-		if (cachedStream && Date.now() - cachedStream.timestamp < CACHE_TTL) {
-			streamUrl = cachedStream.streamUrl
-		} else {
+		let streamUrl = streamUrlCache.get(videoId)
+		if (!streamUrl) {
 			const streamInfo = await extractStreamUrl(videoId)
 			streamUrl = streamInfo.streamUrl
-			streamUrlCache.set(videoId, {
-				streamUrl,
-				metadata: streamInfo.metadata,
-				timestamp: Date.now(),
-			})
+			streamUrlCache.set(videoId, streamUrl)
+			setTimeout(() => streamUrlCache.delete(videoId), CACHE_TTL)
 		}
 
 		// 2. Compute or retrieve cached spectrum envelope
 		const spectrum = await getSpectrumEnvelope(videoId, streamUrl)
 		res.json(spectrum)
 	} catch (error) {
-		console.error('[SPECTRUM] Analysis error:', error.message)
-		res.status(500).json({ error: 'Failed to analyze audio spectrum: ' + error.message })
+		console.error('[SPECTRUM] Analysis error:', redactSecrets(error.message))
+		res.status(500).json({ error: 'Failed to analyze audio spectrum' })
 	}
 })
 

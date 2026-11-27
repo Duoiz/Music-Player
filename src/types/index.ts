@@ -19,6 +19,11 @@ export interface Track {
 	artwork: string
 	duration: number
 	album?: string
+	// only known for songs scanned from the phone
+	genre?: string
+	folder?: string
+	size?: number
+	filePath?: string
 }
 
 export interface SearchResult {
@@ -199,7 +204,18 @@ export interface ThemeForkLineage {
 	author: string
 }
 
+/** Optics of the refracting glass used by Liquid Glass themes. */
+export interface LiquidGlassConfig {
+	ior: number // refractive index; 1 disables bending
+	depth: number // glass thickness in points
+	bevel: number // width of the curved rim in points
+	dispersion: number // colour fringing
+	blur: number // frost applied to the wallpaper behind the flat middle
+	tint: number // white mixed into the glass, 0-0.7
+}
+
 export interface ThemeStyle {
+	liquidGlass?: LiquidGlassConfig
 	id: string
 	name: string
 	description: string

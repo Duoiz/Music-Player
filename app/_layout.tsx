@@ -22,6 +22,7 @@ import {
 } from '@expo-google-fonts/rajdhani'
 
 import { useThemeStore } from '../src/stores/themeStore'
+import { pruneMissingDownloads } from '../src/services/downloadService'
 
 // Prevent auto-hiding the splash screen until everything is ready
 SplashScreen.preventAutoHideAsync()
@@ -68,6 +69,8 @@ export default function RootLayout() {
 
 				// Load user-created custom themes from AsyncStorage
 				await useThemeStore.getState().loadCustomThemes()
+				// Drop downloads whose files are gone; no need to wait for it
+				pruneMissingDownloads()
 
 				const success = await setupTrackPlayer()
 				if (!success) {
@@ -118,6 +121,8 @@ export default function RootLayout() {
 								fullScreenGestureEnabled: true,
 							}}
 						/>
+						<Stack.Screen name="mix" options={{ animation: 'slide_from_bottom' }} />
+						<Stack.Screen name="admin" options={{ animation: 'slide_from_right' }} />
 						<Stack.Screen
 							name="skin-creator"
 							options={{

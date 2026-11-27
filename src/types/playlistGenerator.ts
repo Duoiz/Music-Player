@@ -33,4 +33,6 @@ export interface GeneratedPlaylistResult {
 	slotEnergies: number[] // energy values for each position
 	totalDurationSec: number
 	config: PlaylistGenerationConfig
+	/** tells the listener when the mix had to compromise */
+	note?: string
 }

@@ -2,109 +2,99 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { Alert } from 'react-native'
 import { getStreamUrl } from './api'
 import { useDownloadStore } from '../stores/downloadStore'
+import { logFailure, trackApi } from '../stores/apiLogStore'
+import { isLocalTrackId } from '../utils/trackSource'
 import type { Song, Track } from '../types'
+
+const MAX_ATTEMPTS = 5
+const RETRY_DELAY_MS = 2000
+/** anything smaller is an error page, not a song */
+const MIN_BYTES = 20_000
+
+const downloadsDirectory = () => `${FileSystem.documentDirectory}downloads/`
+
+async function fetchToFile(url: string, fileUri: string, onProgress: (p: number) => void): Promise<string> {
+	const task = FileSystem.createDownloadResumable(
+		url,
+		fileUri,
+		{
+			headers: {
+				'User-Agent':
+					'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36',
+				'x-download': 'true',
+			},
+		},
+		({ totalBytesWritten, totalBytesExpectedToWrite }) => {
+			// the server doesn't always say how big the file is
+			if (totalBytesExpectedToWrite > 0) onProgress(totalBytesWritten / totalBytesExpectedToWrite)
+		}
+	)
+
+	let lastError: unknown
+	for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+		try {
+			// resume where the last attempt stopped instead of starting over
+			const result = attempt === 0 ? await task.downloadAsync() : await task.resumeAsync()
+			if (result && (result.status === 200 || result.status === 206)) return result.uri
+			throw Object.assign(new Error(`Download failed with status ${result?.status ?? 'unknown'}`), {
+				status: result?.status,
+			})
+		} catch (error) {
+			lastError = error
+			if (attempt < MAX_ATTEMPTS - 1) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+		}
+	}
+	throw lastError
+}
 
 /**
  * Downloads a song for offline playback.
  */
 export async function downloadSong(song: Song | Track): Promise<boolean> {
 	const store = useDownloadStore.getState()
-	const songId = 'videoId' in song && song.videoId ? song.videoId : song.id
-	
+	const songId = song.id
+	// already on the phone, already saved, or already on its way
+	if (isLocalTrackId(songId) || store.isDownloaded(songId) || store.activeDownloads[songId] !== undefined) {
+		return false
+	}
+
+	const fileUri = `${downloadsDirectory()}${songId.replace(/[^A-Za-z0-9_-]/g, '_')}.audio`
+	store.setDownloadProgress(songId, 0.01)
+
 	try {
-		store.setDownloadProgress(songId, 0.01) // Initialize progress
+		const streamInfo = await getStreamUrl(songId)
+		const savedUri = await trackApi('download', async () => {
+			if (!streamInfo?.streamUrl) throw new Error('Failed to extract stream URL')
+			await FileSystem.makeDirectoryAsync(downloadsDirectory(), { intermediates: true })
+			const separator = streamInfo.streamUrl.includes('?') ? '&' : '?'
+			const uri = await fetchToFile(
+				`${streamInfo.streamUrl}${separator}download=true&full=true`,
+				fileUri,
+				(progress) => useDownloadStore.getState().setDownloadProgress(songId, progress)
+			)
+			const info = await FileSystem.getInfoAsync(uri)
+			if (!info.exists || info.size < MIN_BYTES) throw new Error('Unexpected reply: downloaded file is too small')
+			return uri
+		})
 
-		// 1. Get the actual streaming URL
-		const videoId = songId
-		const streamInfo = await getStreamUrl(videoId)
-		
-		if (!streamInfo || !streamInfo.streamUrl) {
-			throw new Error('Failed to extract stream URL')
-		}
-
-		// 2. Define the local file path
-		const fileName = `${videoId}.mp3`
-		const fileUri = `${FileSystem.documentDirectory}downloads/${fileName}`
-
-		// Ensure downloads directory exists
-		const dirInfo = await FileSystem.getInfoAsync(`${FileSystem.documentDirectory}downloads/`)
-		if (!dirInfo.exists) {
-			await FileSystem.makeDirectoryAsync(`${FileSystem.documentDirectory}downloads/`, { intermediates: true })
-		}
-
-		// 3. Download the full file (avoiding any partial preview truncation)
-		const downloadUrl = streamInfo.streamUrl.includes('?')
-			? `${streamInfo.streamUrl}&download=true&full=true`
-			: `${streamInfo.streamUrl}?download=true&full=true`
-
-		const downloadResumable = FileSystem.createDownloadResumable(
-			downloadUrl,
-			fileUri,
-			{
-				headers: {
-					'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36',
-					'x-download': 'true',
-				}
-			},
-
-			(downloadProgress) => {
-				const progress = downloadProgress.totalBytesWritten / downloadProgress.totalBytesExpectedToWrite
-				store.setDownloadProgress(songId, progress)
-			}
-		)
-
-		let result;
-		let retries = 5; // Retry up to 5 times if the connection drops
-
-		while (retries > 0) {
-			try {
-				// If we haven't started, or if we need to restart from scratch, use downloadAsync
-				// Wait, if it threw, we should use resumeAsync to pick up where it dropped!
-				if (!result) {
-					result = await downloadResumable.downloadAsync()
-				} else {
-					console.log(`[DOWNLOAD] Resuming download... (${retries} retries left)`)
-					result = await downloadResumable.resumeAsync()
-				}
-
-				if (result && (result.status === 200 || result.status === 206)) {
-					break; // Success!
-				} else if (result) {
-					throw new Error(`Download failed with status ${result.status}`)
-				}
-			} catch (err) {
-				console.log(`[DOWNLOAD] Interrupted at ${store.activeDownloads[songId] || 0}%`, err);
-				retries--;
-				if (retries === 0) {
-					throw new Error(`Download failed after multiple retries. URL was: ${streamInfo.streamUrl.substring(0, 50)}...`)
-				}
-				// Wait 2 seconds before resuming
-				await new Promise(resolve => setTimeout(resolve, 2000));
-				// Set result to something truthy so the next loop triggers resumeAsync()
-				result = 'resume_needed';
-			}
-		}
-
-		// 4. Save to store
-		const downloadedUri = typeof result === 'object' && result && 'uri' in result ? (result as any).uri : fileUri
 		store.addDownloadedTrack({
 			id: song.id,
-			url: downloadedUri, // Use the local URI
+			url: savedUri,
 			title: song.title,
 			artist: song.artist,
 			artwork: ('thumbnail' in song ? song.thumbnail : song.artwork) || '',
 			duration: song.duration,
-			localFileUri: downloadedUri,
+			localFileUri: savedUri,
 			downloadedAt: Date.now(),
 		})
-
-		store.removeActiveDownload(songId)
 		return true
-	} catch (error: any) {
-		console.error('Error downloading song:', error)
-		Alert.alert('Download Failed', error?.message || 'Unknown error')
-		store.removeActiveDownload(songId)
+	} catch (error) {
+		// leave no half-written file behind
+		await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {})
+		Alert.alert('Download failed', logFailure('download', error).message)
 		return false
+	} finally {
+		useDownloadStore.getState().removeActiveDownload(songId)
 	}
 }
 
@@ -114,17 +104,26 @@ export async function downloadSong(song: Song | Track): Promise<boolean> {
 export async function deleteDownloadedSong(songId: string): Promise<boolean> {
 	try {
 		const localUri = useDownloadStore.getState().getLocalUri(songId)
-		if (localUri) {
-			const fileInfo = await FileSystem.getInfoAsync(localUri)
-			if (fileInfo.exists) {
-				await FileSystem.deleteAsync(localUri)
-			}
-		}
-		
+		if (localUri) await FileSystem.deleteAsync(localUri, { idempotent: true })
 		useDownloadStore.getState().removeDownloadedTrack(songId)
 		return true
 	} catch (error) {
-		console.error('Error deleting downloaded song:', error)
+		Alert.alert('Delete failed', logFailure('storage', error).message)
 		return false
+	}
+}
+
+/** Forgets downloads whose files have disappeared (cleared storage, failed moves). */
+export async function pruneMissingDownloads(): Promise<void> {
+	for (const track of useDownloadStore.getState().downloadedTracks) {
+		try {
+			const info = await FileSystem.getInfoAsync(track.localFileUri)
+			if (!info.exists) {
+				logFailure('storage', new Error(`Downloaded file is missing for ${track.id}`), { kind: 'not-found' })
+				useDownloadStore.getState().removeDownloadedTrack(track.id)
+			}
+		} catch (error) {
+			logFailure('storage', error)
+		}
 	}
 }

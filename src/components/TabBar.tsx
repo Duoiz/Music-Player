@@ -6,6 +6,8 @@ import { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from './ThemeProvider'
 import { MiniPlayer } from './MiniPlayer'
+import { PlaybackNotice } from './PlaybackNotice'
+import { LiquidGlassSurface, useLiquidGlassEnabled } from './glass/LiquidGlass'
 import { useLayoutStore } from '../stores/layoutStore'
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, runOnJS } from 'react-native-reanimated'
 import { GestureDetector, Gesture } from 'react-native-gesture-handler'
@@ -17,6 +19,7 @@ import * as Haptics from 'expo-haptics'
  */
 export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 	const theme = useTheme()
+	const liquidGlassEnabled = useLiquidGlassEnabled()
 	const layout = useLayoutStore((s) => s.layout)
 	const insets = useSafeAreaInsets()
 
@@ -27,14 +30,12 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 		index: 'search',
 		library: 'albums',
 		equalizer: 'options',
-		themes: 'color-palette',
 	}
 
 	const tabLabels: Record<string, string> = {
-		index: 'Search',
+		index: 'Discover',
 		library: 'Library',
-		equalizer: 'EQ',
-		themes: 'Themes',
+		equalizer: 'Studio',
 	}
 
 	// Sync shared value with navigation state
@@ -106,7 +107,7 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 							theme.id === 'frutiger-aero' 
 								? { backgroundColor: 'rgba(255,255,255,0.5)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.8)' }
 								: theme.id === 'liquid-glass'
-								? { backgroundColor: 'rgba(255,255,255,0.25)', borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.5)' }
+								? { backgroundColor: 'rgba(255,255,255,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.9)' }
 								: { backgroundColor: theme.colors.accentPrimary + '30' }
 						]} />
 					</Animated.View>
@@ -131,7 +132,7 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 								color={isFocused ? theme.colors.tabBarActive : theme.colors.tabBarInactive}
 								style={[
 									styles.tabIcon,
-									{ opacity: isFocused ? 1 : 0.6 },
+									{ opacity: isFocused || liquidGlassEnabled ? 1 : 0.6 },
 									theme.id === 'frutiger-aero' && isFocused && {
 										textShadowColor: 'rgba(255,255,255,0.8)',
 										textShadowOffset: { width: 0, height: 0 },
@@ -170,9 +171,19 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 
 	return (
 		<View style={[styles.outerContainer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+			<PlaybackNotice />
 			<MiniPlayer />
-			<View style={styles.navShadowContainer}>
-				{theme.useBlur ? (
+			<View style={liquidGlassEnabled ? undefined : styles.navShadowContainer}>
+				{liquidGlassEnabled ? (
+					<LiquidGlassSurface
+						radius={100}
+						tint={0.5}
+						opacity={0.85}
+						style={[styles.floatingNav, styles.liquidNav]}
+					>
+						{renderTabBar()}
+					</LiquidGlassSurface>
+				) : theme.useBlur ? (
 					<BlurView
 						intensity={theme.metrics.blurIntensity}
 						tint={theme.id === 'frutiger-aero' ? 'light' : 'default'}
@@ -217,6 +228,9 @@ const styles = StyleSheet.create({
 		shadowOpacity: 0.15,
 		shadowRadius: 20,
 		elevation: 10,
+	},
+	liquidNav: {
+		borderWidth: 0, // the shader draws its own rim
 	},
 	floatingNav: {
 		borderRadius: 100, // iOS perfect pill shape

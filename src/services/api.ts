@@ -1,3 +1,5 @@
+import { trackApi } from '../stores/apiLogStore'
+import { dedupeTracks } from '../utils/dedupe'
 import type { Song, StreamInfo, SpectrumEnvelope } from '../types'
 
 /**
@@ -69,7 +71,10 @@ async function apiFetch<T>(endpoint: string, options?: RequestInit): Promise<T> 
 		})
 
 		if (!response.ok) {
-			throw new Error(`API Error: ${response.status} ${response.statusText}`)
+			// keep the status so the admin log can sort the failure
+			throw Object.assign(new Error(`API Error: ${response.status} ${response.statusText}`), {
+				status: response.status,
+			})
 		}
 
 		return await response.json()
@@ -110,10 +115,11 @@ export async function searchSongs(query: string): Promise<Song[]> {
 	// 3. Initiate request with deduplication wrapper
 	const searchPromise = (async () => {
 		try {
-			const data = await apiFetch<{ results: Song[] }>(
-				`/api/search?q=${encodeURIComponent(trimmed)}`
+			const data = await trackApi('search', () =>
+				apiFetch<{ results: Song[] }>(`/api/search?q=${encodeURIComponent(trimmed)}`)
 			)
-			const results = data.results || []
+			// the same song is often uploaded several times
+			const results = dedupeTracks(data.results || []).unique
 			setWithEviction(searchCache, trimmed, { data: results, timestamp: Date.now() }, MAX_CACHE_ENTRIES)
 			return results
 		} finally {
@@ -154,7 +160,7 @@ export async function getStreamUrl(videoId: string): Promise<StreamInfo> {
 	// 3. Fetch from backend
 	const streamPromise = (async () => {
 		try {
-			const data = await apiFetch<StreamInfo>(`/api/stream/${videoId}`)
+			const data = await trackApi('stream', () => apiFetch<StreamInfo>(`/api/stream/${videoId}`))
 			const sanitizedData: StreamInfo = {
 				...data,
 				streamUrl: sanitizeStreamUrl(data.streamUrl),
@@ -198,7 +204,7 @@ export async function getSpectrumData(videoId: string): Promise<SpectrumEnvelope
 
 	const spectrumPromise = (async () => {
 		try {
-			const data = await apiFetch<SpectrumEnvelope>(`/api/spectrum/${videoId}`)
+			const data = await trackApi('spectrum', () => apiFetch<SpectrumEnvelope>(`/api/spectrum/${videoId}`))
 			setWithEviction(spectrumCache, videoId, { data, timestamp: Date.now() }, MAX_CACHE_ENTRIES)
 			return data
 		} finally {
@@ -229,7 +235,7 @@ interface ThemeAPIResponse {
  * Fetch community themes from the backend.
  */
 export async function fetchCommunityThemes(): Promise<ThemeAPIResponse> {
-	const data = await apiFetch<ThemeAPIResponse>('/api/themes')
+	const data = await trackApi('themes', () => apiFetch<ThemeAPIResponse>('/api/themes'))
 	return data
 }
 

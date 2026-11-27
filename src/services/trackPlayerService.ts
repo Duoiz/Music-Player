@@ -1,4 +1,4 @@
-import TrackPlayer, { Event } from 'react-native-track-player'
+import TrackPlayer, { Event, State } from 'react-native-track-player'
 
 /**
  * Background playback service.
@@ -30,15 +30,21 @@ export async function PlaybackService() {
 		TrackPlayer.reset()
 	})
 
-	// Duck audio when another app plays audio (e.g. navigation)
+	// Another app (a call, navigation) wants the speaker
+	let pausedByInterruption = false
 	TrackPlayer.addEventListener(Event.RemoteDuck, async (event) => {
-		if (event.paused) {
+		// "permanent" also arrives with "paused", so it has to be checked first
+		if (event.permanent) {
+			pausedByInterruption = false
 			await TrackPlayer.pause()
-		} else if (event.permanent) {
-			await TrackPlayer.stop()
-		} else {
-			// Volume was ducked, let TrackPlayer handle it internally
-			// if it doesn't, we'd normally check event.ducking, but it's deprecated/removed in some RNTP versions
+		} else if (event.paused) {
+			const { state } = await TrackPlayer.getPlaybackState()
+			if (state === State.Playing || state === State.Buffering) pausedByInterruption = true
+			await TrackPlayer.pause()
+		} else if (pausedByInterruption) {
+			// the interruption is over: carry on, but only if the music was playing before it
+			pausedByInterruption = false
+			await TrackPlayer.play()
 		}
 	})
 }

@@ -4,8 +4,8 @@ import type { ThemeStyle } from '../types'
  * 💎 Liquid Glass Theme (Free)
  *
  * Inspired by iOS 26 / Apple's "Liquid Glass" design language.
- * Ultra-high blur, near-transparent panels, monochromatic tints,
- * subtle refraction borders, ethereal feel.
+ * Colourful wallpaper behind clear glass that bends it at the rim
+ * (see components/glass/liquidGlassCore.ts).
  */
 export const liquidGlass: ThemeStyle = {
 	id: 'liquid-glass',
@@ -17,9 +17,17 @@ export const liquidGlass: ThemeStyle = {
 	useBlur: true,
 	useInnerShadows: false,
 	useTextures: false,
+	liquidGlass: {
+		ior: 1.5,
+		depth: 40,
+		bevel: 30,
+		dispersion: 0.03,
+		blur: 8,
+		tint: 0.4,
+	},
 	colors: {
-		// Background — soft lavender-to-silver gradient
-		backgroundGradient: ['#E8E0F0', '#F0EFF4', '#DDE4EC'],
+		// Background — shows only until the glass wallpaper is drawn
+		backgroundGradient: ['#EAE4FA', '#E2DCF7', '#DCD3F7'],
 		backgroundGradientStart: { x: 0, y: 0 },
 		backgroundGradientEnd: { x: 0.5, y: 1 },
 
@@ -29,9 +37,9 @@ export const liquidGlass: ThemeStyle = {
 		cardBorderWidth: 1,
 
 		// Text
-		textPrimary: '#1C1C1E',
-		textSecondary: '#636366',
-		textMuted: '#AEAEB2',
+		textPrimary: '#14121F',
+		textSecondary: '#332E4D',
+		textMuted: '#4F4A6B',
 		textOnAccent: '#FFFFFF',
 
 		// Accent — soft blue, slightly desaturated and glowing
@@ -50,8 +58,8 @@ export const liquidGlass: ThemeStyle = {
 
 		// Tab Bar - highly transparent for fluid bottom
 		tabBarBackground: 'rgba(255, 255, 255, 0.2)',
-		tabBarActive: '#007AFF',
-		tabBarInactive: '#AEAEB2',
+		tabBarActive: '#004FB0',
+		tabBarInactive: '#14121F',
 
 		// Misc
 		shadowColor: 'rgba(0, 0, 0, 0.05)',
