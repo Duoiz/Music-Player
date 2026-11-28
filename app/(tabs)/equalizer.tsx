@@ -1,50 +1,141 @@
 import React, { useState } from 'react'
-import { useRouter } from 'expo-router'
-import { ScreenShell, HeaderAction } from '../../src/components/kit/ScreenShell'
-import { Segmented } from '../../src/components/kit/Segmented'
+import { StyleSheet, Text, View, TouchableOpacity } from 'react-native'
+import { LinearGradient } from 'expo-linear-gradient'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { useTheme } from '../../src/components/ThemeProvider'
+import { GlassCard } from '../../src/components/GlassCard'
 import { EqualizerPanel } from '../../src/components/eq/EqualizerPanel'
 import { VisualizerStudio } from '../../src/components/VisualizerStudio'
-import { SkinsPanel } from '../../src/components/studio/SkinsPanel'
-import { CustomizeSheet } from '../../src/components/CustomizeSheet'
-import { View, StyleSheet } from 'react-native'
+import { BackgroundParticles } from '../../src/components/BackgroundParticles'
+import { usePlayerStore } from '../../src/stores/playerStore'
+import { useHapticFeedback } from '../../src/hooks/useHapticFeedback'
 
-type Section = 'sound' | 'visuals' | 'skins'
+type Section = 'eq' | 'visualizer'
+
+const SECTIONS: { id: Section; label: string }[] = [
+	{ id: 'eq', label: 'EQ' },
+	{ id: 'visualizer', label: 'Visualizer' },
+]
 
 /**
- * Studio: everything about how the player sounds and looks, in three sections
- * that each fit on one screen.
+ * Equalizer screen — split into two tabs so each fits on one screen:
+ *  - EQ: 10-band curve, punch and presets
+ *  - Visualizer: album-edge visualizer studio (pinned preview, one option group at a time)
  */
-export default function StudioScreen() {
-	const router = useRouter()
-	const [section, setSection] = useState<Section>('sound')
-	const [customizing, setCustomizing] = useState(false)
+export default function EqualizerScreen() {
+	const theme = useTheme()
+	const isFrutiger = theme.id === 'frutiger-aero'
+	const haptic = useHapticFeedback()
+	const hasTrack = usePlayerStore((s) => s.currentTrack !== null)
+	const [section, setSection] = useState<Section>('eq')
 
-	const actions: HeaderAction[] = [
-		...(section === 'skins'
-			? [{ icon: 'options-outline' as const, label: 'Customize layout', onPress: () => setCustomizing(true) }]
-			: []),
-		{ icon: 'pulse-outline', label: 'Admin logs', onPress: () => router.push('/admin') },
-	]
+	// Keep content clear of the floating tab bar (+ mini-player when something is playing)
+	const bottomInset = hasTrack ? 140 : 84
 
 	return (
-		<ScreenShell title="Studio" actions={actions}>
-			<View style={styles.fill}>
-				<Segmented
-					options={[
-						{ id: 'sound', label: 'Sound' },
-						{ id: 'visuals', label: 'Visuals' },
-						{ id: 'skins', label: 'Skins' },
-					]}
-					value={section}
-					onChange={setSection}
-				/>
-				{section === 'sound' ? <EqualizerPanel /> : section === 'visuals' ? <VisualizerStudio /> : <SkinsPanel />}
-			</View>
-			<CustomizeSheet visible={customizing} onClose={() => setCustomizing(false)} />
-		</ScreenShell>
+		<LinearGradient
+			colors={theme.colors.backgroundGradient as [string, string, ...string[]]}
+			start={theme.colors.backgroundGradientStart}
+			end={theme.colors.backgroundGradientEnd}
+			style={styles.container}
+		>
+			<BackgroundParticles />
+			<SafeAreaView style={styles.safeArea} edges={['top']}>
+				<View style={styles.header}>
+					<Text
+						style={[
+							styles.title,
+							{
+								color: isFrutiger ? '#FFFFFF' : theme.colors.textPrimary,
+								fontWeight: theme.typography.titleWeight,
+								fontFamily: theme.typography.fontFamily,
+								textShadowColor: isFrutiger ? 'rgba(0, 40, 90, 0.6)' : theme.typography.textShadowColor,
+								textShadowOffset: isFrutiger ? { width: 0, height: 1 } : theme.typography.textShadowOffset,
+								textShadowRadius: isFrutiger ? 3 : theme.typography.textShadowRadius,
+							},
+						]}
+					>
+						Equalizer
+					</Text>
+
+					<View style={styles.segment}>
+						{SECTIONS.map((s) => {
+							const active = section === s.id
+							return (
+								<TouchableOpacity
+									key={s.id}
+									onPress={() => {
+										haptic.selection()
+										setSection(s.id)
+									}}
+									style={[styles.segmentBtn, active && { backgroundColor: theme.colors.accentPrimary }]}
+								>
+									<Text
+										style={[
+											styles.segmentText,
+											active
+												? { color: theme.colors.textOnAccent, fontWeight: '700' }
+												: { color: isFrutiger ? 'rgba(225, 245, 255, 0.95)' : theme.colors.textSecondary },
+										]}
+									>
+										{s.label}
+									</Text>
+								</TouchableOpacity>
+							)
+						})}
+					</View>
+				</View>
+
+				{section === 'eq' ? (
+					// no scroll view here: dragging the curve must not scroll the page
+					<View style={[styles.studioWrap, { marginBottom: bottomInset }]}>
+						<GlassCard
+							fill
+							style={styles.studioCard}
+							intensity="medium"
+							variant={isFrutiger ? 'dark' : 'default'}
+						>
+							<EqualizerPanel />
+						</GlassCard>
+					</View>
+				) : (
+					<View style={[styles.studioWrap, { marginBottom: bottomInset }]}>
+						<GlassCard
+							fill
+							style={styles.studioCard}
+							intensity="medium"
+							variant={isFrutiger ? 'dark' : 'default'}
+						>
+							<VisualizerStudio />
+						</GlassCard>
+					</View>
+				)}
+			</SafeAreaView>
+		</LinearGradient>
 	)
 }
 
 const styles = StyleSheet.create({
-	fill: { flex: 1, gap: 12 },
+	container: { flex: 1 },
+	safeArea: { flex: 1 },
+	header: {
+		paddingHorizontal: 16,
+		paddingTop: 12,
+		paddingBottom: 12,
+		flexDirection: 'row',
+		alignItems: 'center',
+		justifyContent: 'space-between',
+		gap: 12,
+	},
+	title: { fontSize: 26, letterSpacing: -0.5 },
+	segment: {
+		flexDirection: 'row',
+		backgroundColor: 'rgba(255,255,255,0.12)',
+		borderRadius: 18,
+		padding: 3,
+	},
+	segmentBtn: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 15 },
+	segmentText: { fontSize: 13 },
+	studioWrap: { flex: 1, paddingHorizontal: 16 },
+	studioCard: { flex: 1, padding: 14, borderRadius: 18 },
 })

@@ -121,7 +121,6 @@ export default function RootLayout() {
 								fullScreenGestureEnabled: true,
 							}}
 						/>
-						<Stack.Screen name="mix" options={{ animation: 'slide_from_bottom' }} />
 						<Stack.Screen name="admin" options={{ animation: 'slide_from_right' }} />
 						<Stack.Screen
 							name="skin-creator"

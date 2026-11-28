@@ -30,12 +30,14 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 		index: 'search',
 		library: 'albums',
 		equalizer: 'options',
+		themes: 'color-palette',
 	}
 
 	const tabLabels: Record<string, string> = {
-		index: 'Discover',
+		index: 'Search',
 		library: 'Library',
-		equalizer: 'Studio',
+		equalizer: 'EQ',
+		themes: 'Themes',
 	}
 
 	// Sync shared value with navigation state

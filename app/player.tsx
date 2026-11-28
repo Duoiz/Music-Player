@@ -16,7 +16,7 @@ import { GlassCard } from '../src/components/GlassCard'
 import { ProgressBar } from '../src/components/ProgressBar'
 import { VolumeSlider } from '../src/components/VolumeSlider'
 import { BackgroundParticles } from '../src/components/BackgroundParticles'
-import { LiquidBackdrop, MaybeLiquidGlass } from '../src/components/glass/LiquidGlass'
+import { LiquidBackdrop, MaybeLiquidGlass, useLiquidGlassEnabled } from '../src/components/glass/LiquidGlass'
 import { VinylAlbumArt } from '../src/components/skeuo/VinylAlbumArt'
 import { RotaryVolumeKnob } from '../src/components/skeuo/RotaryVolumeKnob'
 import { SteampunkCogVolume } from '../src/components/skeuo/SteampunkCogVolume'
@@ -42,6 +42,7 @@ const ALBUM_ART_SIZE = SCREEN_WIDTH - 80
  */
 export default function PlayerScreen() {
 	const theme = useTheme()
+	const liquidGlassEnabled = useLiquidGlassEnabled()
 	const router = useRouter()
 	const haptic = useHapticFeedback()
 
@@ -118,8 +119,6 @@ export default function PlayerScreen() {
 		previous()
 	}, [previous, haptic])
 
-	const [showVolume, setShowVolume] = useState(false)
-
 	const handleRepeat = useCallback(() => {
 		haptic.selection()
 		const modes: RepeatMode[] = ['off', 'all', 'one']
@@ -132,6 +131,10 @@ export default function PlayerScreen() {
 		haptic.selection()
 		toggleShuffle()
 	}, [toggleShuffle, haptic])
+
+	const repeatIconName =
+		repeatMode === 'one' ? 'repeat' : 'repeat' as const
+	const repeatOpacity = repeatMode === 'off' ? 0.4 : 1.0
 
 	return (
 		<LinearGradient
@@ -326,29 +329,26 @@ export default function PlayerScreen() {
 								</Text>
 							</View>
 
-							{/* One slot: where we are in the song, or how loud it is */}
-							{showVolume ? (
-								<View style={styles.volumeContainer}>
-									{volumeWidget === 'steampunk-cog' ? (
-										<SteampunkCogVolume
-											accentColor={theme.colors.accentPrimary}
-											themeId={theme.id}
-											audioReactive={theme.widgets?.audioReactivity}
-										/>
-									) : volumeWidget === 'rotary-knob' ? (
-										<RotaryVolumeKnob accentColor={theme.colors.accentPrimary} themeId={theme.id} />
-									) : (
-										<VolumeSlider />
-									)}
-								</View>
-							) : (
-								<View style={styles.progressContainer}>
-									<ProgressBar />
-								</View>
-							)}
+							{/* Progress Bar */}
+							<View style={styles.progressContainer}>
+								<ProgressBar />
+							</View>
 
 							{/* Controls */}
-							<View style={styles.controlsContainer}>
+							<View style={[styles.controlsContainer, liquidGlassEnabled && styles.liquidControls]}>
+								{/* Shuffle */}
+								<TouchableOpacity
+									onPress={handleShuffle}
+									style={styles.secondaryControl}
+								>
+									<Ionicons
+										name="shuffle"
+										size={22}
+										color={theme.colors.controlIcon}
+										style={{ opacity: shuffleEnabled ? 1 : 0.4 }}
+									/>
+								</TouchableOpacity>
+
 								{/* Previous */}
 								{theme.id === 'neomorphism' ? (
 									<TouchableOpacity onPress={handlePrevious}>
@@ -449,49 +449,45 @@ export default function PlayerScreen() {
 									</TouchableOpacity>
 								)}
 
+								{/* Repeat */}
+								<TouchableOpacity
+									onPress={handleRepeat}
+									style={styles.secondaryControl}
+								>
+									<Ionicons
+										name={repeatIconName}
+										size={22}
+										color={theme.colors.controlIcon}
+										style={{ opacity: repeatOpacity }}
+									/>
+
+									{repeatMode === 'one' && (
+										<View
+											style={[
+												styles.repeatOneDot,
+												{ backgroundColor: theme.colors.accentPrimary },
+											]}
+										/>
+									)}
+								</TouchableOpacity>
 							</View>
 
-
-							{/* Shuffle, volume, repeat */}
-							<View style={styles.secondaryRow}>
-								{(
-									[
-										{ icon: 'shuffle', label: 'Shuffle', on: shuffleEnabled, press: handleShuffle },
-										{
-											icon: 'volume-medium',
-											label: 'Volume',
-											on: showVolume,
-											press: () => setShowVolume((v) => !v),
-										},
-										{
-											icon: 'repeat',
-											label: repeatMode === 'one' ? 'Repeat one' : 'Repeat',
-											on: repeatMode !== 'off',
-											press: handleRepeat,
-										},
-									] as const
-								).map((item) => (
-									<TouchableOpacity
-										key={item.icon}
-										onPress={item.press}
-										style={[
-											styles.secondaryControl,
-											item.on && { backgroundColor: theme.colors.controlBackgroundActive },
-										]}
-										accessibilityRole="button"
-										accessibilityState={{ selected: item.on }}
-										accessibilityLabel={item.label}
-									>
-										<Ionicons
-											name={item.icon}
-											size={20}
-											color={item.on ? theme.colors.accentPrimary : theme.colors.controlIcon}
-										/>
-										<Text style={[styles.secondaryText, { color: theme.colors.textSecondary }]}>
-											{item.label}
-										</Text>
-									</TouchableOpacity>
-								))}
+							{/* Volume */}
+							<View style={styles.volumeContainer}>
+								{volumeWidget === 'steampunk-cog' ? (
+									<SteampunkCogVolume
+										accentColor={theme.colors.accentPrimary}
+										themeId={theme.id}
+										audioReactive={theme.widgets?.audioReactivity}
+									/>
+								) : volumeWidget === 'rotary-knob' ? (
+									<RotaryVolumeKnob
+										accentColor={theme.colors.accentPrimary}
+										themeId={theme.id}
+									/>
+								) : (
+									<VolumeSlider />
+								)}
 							</View>
 						</MaybeLiquidGlass>
 					</View>
@@ -591,25 +587,17 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		justifyContent: 'center',
 		alignItems: 'center',
-		gap: 24,
+		gap: 16,
 	},
-	secondaryRow: {
-		flexDirection: 'row',
-		justifyContent: 'space-between',
-		gap: 8,
+	liquidControls: {
+		gap: 8, // five buttons must fit inside the pane on narrow phones
 	},
 	secondaryControl: {
-		flex: 1,
-		minHeight: 44,
-		borderRadius: 22,
-		flexDirection: 'row',
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 6,
+		padding: 8,
+		position: 'relative',
 	},
-	secondaryText: {
-		fontSize: 12,
-		fontWeight: '600',
+	secondaryIcon: {
+		fontSize: 20,
 	},
 	controlButton: {
 		width: 56,
@@ -635,6 +623,14 @@ const styles = StyleSheet.create({
 	},
 	playIcon: {
 		fontSize: 32,
+	},
+	repeatOneDot: {
+		position: 'absolute',
+		bottom: 4,
+		alignSelf: 'center',
+		width: 4,
+		height: 4,
+		borderRadius: 2,
 	},
 	volumeContainer: {
 		paddingHorizontal: 16,

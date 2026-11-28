@@ -1,97 +1,212 @@
 import React, { useState } from 'react'
-import { StyleSheet, Text, TextInput, View, Pressable } from 'react-native'
-import { Sheet } from './kit/Sheet'
-import { TripleWheel } from './kit/TripleWheel'
-import { WheelCard } from './kit/WheelCard'
-import { useSheetColors } from './useSheetColors'
+import { Modal, StyleSheet, Text, View, TouchableOpacity, TextInput, FlatList } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
+import { useTheme } from './ThemeProvider'
+import { GlassCard } from './GlassCard'
 import { usePlaylistStore } from '../stores/playlistStore'
 import type { Track, Song } from '../types'
 
 interface PlaylistModalProps {
 	visible: boolean
 	onClose: () => void
-	/** the song to add; leave out to just create a playlist */
 	song: Song | Track | null
 }
 
-const toTrack = (song: Song | Track): Track => ({
-	...(song as Track),
-	url: 'url' in song ? song.url : '',
-	artwork: 'thumbnail' in song ? song.thumbnail : song.artwork,
-})
-
 export function PlaylistModal({ visible, onClose, song }: PlaylistModalProps) {
-	const colors = useSheetColors()
-	const playlists = usePlaylistStore((s) => s.playlists)
-	const createPlaylist = usePlaylistStore((s) => s.createPlaylist)
-	const addTrackToPlaylist = usePlaylistStore((s) => s.addTrackToPlaylist)
-	const [name, setName] = useState('')
+	const theme = useTheme()
+	const { playlists, createPlaylist, addTrackToPlaylist } = usePlaylistStore()
+	const [newPlaylistName, setNewPlaylistName] = useState('')
+	const [isCreating, setIsCreating] = useState(false)
 
-	const close = () => {
-		setName('')
+	const handleCreate = () => {
+		if (newPlaylistName.trim()) {
+			createPlaylist(newPlaylistName.trim())
+			setNewPlaylistName('')
+			setIsCreating(false)
+		}
+	}
+
+	const handleAddToPlaylist = (playlistId: string) => {
+		if (song) {
+			const track: Track = {
+				id: song.id,
+				url: 'url' in song ? song.url : '',
+				title: song.title,
+				artist: song.artist,
+				artwork: song && 'thumbnail' in song ? song.thumbnail : (song as any)?.artwork || ('artwork' in song ? song.artwork : ''),
+				duration: song.duration,
+			}
+			addTrackToPlaylist(playlistId, track)
+		}
 		onClose()
 	}
 
-	const create = () => {
-		if (!name.trim()) return
-		createPlaylist(name.trim(), song ? [toTrack(song)] : [])
-		close()
-	}
-
 	return (
-		<Sheet
-			visible={visible}
-			title={song ? 'Add to playlist' : 'New playlist'}
-			subtitle={song?.title}
-			onClose={close}
-		>
-			{song && playlists.length > 0 && (
-				<TripleWheel
-					items={playlists}
-					keyOf={(p) => p.id}
-					itemSize={72}
-					label="Playlists"
-					onActivate={(playlist) => {
-						addTrackToPlaylist(playlist.id, toTrack(song))
-						close()
-					}}
-					renderItem={(p, focused) => (
-						<WheelCard
-							title={p.name}
-							subtitle={`${p.tracks.length} song${p.tracks.length === 1 ? '' : 's'}`}
-							meta={focused ? 'Tap to add' : undefined}
-							icon="list"
-							focused={focused}
-						/>
-					)}
-				/>
-			)}
-			<View style={styles.row}>
-				<TextInput
-					style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceAlt }]}
-					placeholder="New playlist name"
-					placeholderTextColor={colors.textMuted}
-					value={name}
-					onChangeText={setName}
-					onSubmitEditing={create}
-					autoFocus={!song}
-				/>
-				<Pressable
-					accessibilityRole="button"
-					onPress={create}
-					disabled={!name.trim()}
-					style={[styles.button, { backgroundColor: colors.accent, opacity: name.trim() ? 1 : 0.4 }]}
+		<Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+			<View style={styles.overlay}>
+				<GlassCard
+					style={styles.card}
+					refract={false}
+					intensity="heavy"
+					variant={theme.id === 'frutiger-aero' ? 'dark' : 'default'}
 				>
-					<Text style={[styles.buttonText, { color: colors.onAccent }]}>Create</Text>
-				</Pressable>
+					<View style={styles.header}>
+						<Text style={[styles.title, { color: theme.colors.textPrimary }]}>
+							Add to Playlist
+						</Text>
+						<TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+							<Ionicons name="close" size={24} color={theme.colors.textSecondary} />
+						</TouchableOpacity>
+					</View>
+
+					{isCreating ? (
+						<View style={styles.createContainer}>
+							<TextInput
+								style={[
+									styles.input,
+									{
+										color: theme.colors.textPrimary,
+										borderColor: theme.colors.controlBackgroundActive,
+										backgroundColor: theme.colors.controlBackground,
+									},
+								]}
+								placeholder="Playlist Name"
+								placeholderTextColor={theme.colors.textMuted}
+								value={newPlaylistName}
+								onChangeText={setNewPlaylistName}
+								autoFocus
+							/>
+							<View style={styles.createActions}>
+								<TouchableOpacity onPress={() => setIsCreating(false)} style={styles.btn}>
+									<Text style={{ color: theme.colors.textSecondary }}>Cancel</Text>
+								</TouchableOpacity>
+								<TouchableOpacity onPress={handleCreate} style={styles.btnPrimary}>
+									<Text style={{ color: theme.colors.textOnAccent }}>Create</Text>
+								</TouchableOpacity>
+							</View>
+						</View>
+					) : (
+						<TouchableOpacity
+							style={[styles.createBtn, { borderColor: theme.colors.accentPrimary }]}
+							onPress={() => setIsCreating(true)}
+						>
+							<Ionicons name="add" size={20} color={theme.colors.accentPrimary} />
+							<Text style={{ color: theme.colors.accentPrimary, fontWeight: '500' }}>
+								New Playlist
+							</Text>
+						</TouchableOpacity>
+					)}
+
+					<FlatList
+						data={playlists}
+						keyExtractor={(item) => item.id}
+						style={styles.list}
+						renderItem={({ item }) => (
+							<TouchableOpacity
+								style={styles.playlistItem}
+								onPress={() => handleAddToPlaylist(item.id)}
+							>
+								<Ionicons name="list" size={20} color={theme.colors.textSecondary} />
+								<Text style={[styles.playlistName, { color: theme.colors.textPrimary }]}>
+									{item.name}
+								</Text>
+								<Text style={[styles.trackCount, { color: theme.colors.textMuted }]}>
+									{item.tracks.length}
+								</Text>
+							</TouchableOpacity>
+						)}
+						ListEmptyComponent={
+							<Text style={[styles.emptyText, { color: theme.colors.textMuted }]}>
+								No playlists yet
+							</Text>
+						}
+					/>
+				</GlassCard>
 			</View>
-		</Sheet>
+		</Modal>
 	)
 }
 
 const styles = StyleSheet.create({
-	row: { flexDirection: 'row', gap: 10 },
-	input: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, fontSize: 16 },
-	button: { minHeight: 48, borderRadius: 14, paddingHorizontal: 18, justifyContent: 'center' },
-	buttonText: { fontSize: 15, fontWeight: '700' },
+	overlay: {
+		flex: 1,
+		backgroundColor: 'rgba(0,0,0,0.5)',
+		justifyContent: 'center',
+		padding: 20,
+	},
+	card: {
+		maxHeight: '80%',
+		padding: 20,
+		borderRadius: 16,
+	},
+	header: {
+		flexDirection: 'row',
+		justifyContent: 'space-between',
+		alignItems: 'center',
+		marginBottom: 20,
+	},
+	title: {
+		fontSize: 18,
+		fontWeight: '700',
+	},
+	closeBtn: {
+		padding: 4,
+	},
+	createBtn: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		justifyContent: 'center',
+		padding: 12,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: 'dashed',
+		marginBottom: 16,
+		gap: 8,
+	},
+	createContainer: {
+		marginBottom: 16,
+		gap: 12,
+	},
+	input: {
+		borderWidth: 1,
+		borderRadius: 8,
+		padding: 12,
+		fontSize: 16,
+	},
+	createActions: {
+		flexDirection: 'row',
+		justifyContent: 'flex-end',
+		gap: 12,
+	},
+	btn: {
+		padding: 8,
+	},
+	btnPrimary: {
+		paddingVertical: 8,
+		paddingHorizontal: 16,
+		backgroundColor: 'rgba(0,160,255,0.8)',
+		borderRadius: 6,
+	},
+	list: {
+		maxHeight: 400,
+	},
+	playlistItem: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		paddingVertical: 12,
+		borderBottomWidth: 1,
+		borderBottomColor: 'rgba(255,255,255,0.05)',
+		gap: 12,
+	},
+	playlistName: {
+		flex: 1,
+		fontSize: 16,
+	},
+	trackCount: {
+		fontSize: 12,
+	},
+	emptyText: {
+		textAlign: 'center',
+		marginTop: 20,
+	},
 })
