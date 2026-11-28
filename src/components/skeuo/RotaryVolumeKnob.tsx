@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { Ionicons } from '@expo/vector-icons'
 import * as Haptics from 'expo-haptics'
 import { usePlayerStore } from '../../stores/playerStore'
+import { useTheme } from '../ThemeProvider'
 
 const KNOB_SIZE = 84
 const MIN_DEG = -135
@@ -17,7 +18,6 @@ const MAX_DEG = 135
 
 interface RotaryVolumeKnobProps {
 	accentColor?: string
-	themeId?: string
 }
 
 /**
@@ -26,7 +26,6 @@ interface RotaryVolumeKnobProps {
  */
 export function RotaryVolumeKnob({
 	accentColor = '#FF9F0A',
-	themeId = 'skeuomorphism',
 }: RotaryVolumeKnobProps) {
 	const volume = usePlayerStore((s) => s.volume)
 	const setVolume = usePlayerStore((s) => s.setVolume)
@@ -117,7 +116,9 @@ export function RotaryVolumeKnob({
 		})
 	).current
 
-	const isNeumorphic = themeId === 'neomorphism'
+	const theme = useTheme()
+	const isNeumorphic = theme.look.material === 'soft'
+	const labelColor = theme.colors.headingColor
 
 	return (
 		<View style={styles.wrapper}>
@@ -126,9 +127,9 @@ export function RotaryVolumeKnob({
 				<Ionicons
 					name={volume === 0 ? 'volume-mute' : volume < 0.5 ? 'volume-low' : 'volume-high'}
 					size={18}
-					color={isNeumorphic ? '#4A5568' : '#C7C7CC'}
+					color={labelColor}
 				/>
-				<Text style={[styles.title, { color: isNeumorphic ? '#4A5568' : '#C7C7CC' }]}>VOLUME</Text>
+				<Text style={[styles.title, { color: labelColor }]}>VOLUME</Text>
 				<Text style={[styles.percentage, { color: accentColor }]}>{Math.round(volume * 100)}%</Text>
 			</View>
 

@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useMemo } from 'react'
-import { PixelRatio, StyleProp, StyleSheet, useWindowDimensions, Dimensions, ViewStyle } from 'react-native'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { PixelRatio, StyleProp, StyleSheet, useWindowDimensions, Dimensions, View, ViewStyle } from 'react-native'
 import { Canvas, Fill, Image as SkiaImage, ImageShader, Shader } from '@shopify/react-native-skia'
 import Animated, { measure, useAnimatedRef, useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated'
 import { useIsFocused } from 'expo-router'
@@ -10,16 +10,30 @@ import {
 	resolveGlassConfig,
 	Wallpaper,
 	WallpaperVariant,
+	WallpaperScheme,
 } from './liquidGlassCore'
+import { luminance } from '../../utils/color'
 
 /** Wallpaper provided by the enclosing screen, when it is not the default one. */
 const WallpaperContext = createContext<Wallpaper | null>(null)
 
 const wallpaperCache = new Map<string, Wallpaper>()
-// each wallpaper is two screen-sized images, so keep only a few
-const MAX_ALBUM_WALLPAPERS = 2
+// each wallpaper holds screen-sized images, so keep only a few
+const MAX_WALLPAPERS = 4
+/** Pause before repainting, so skipping through songs paints only the last one. */
+const REPAINT_DELAY_MS = 140
 /** Frames to wait before measuring again after a view could not be measured. */
 const MEASURE_RETRY_FRAMES = 60
+
+/** Reading a wallpaper marks it as in use, so it is the last to be dropped. */
+function cachedWallpaper(key: string): Wallpaper | undefined {
+	const found = wallpaperCache.get(key)
+	if (found) {
+		wallpaperCache.delete(key)
+		wallpaperCache.set(key, found)
+	}
+	return found
+}
 
 function useWallpaper(variant: WallpaperVariant, palette?: string[]): Wallpaper | null {
 	const theme = useTheme()
@@ -28,25 +42,55 @@ function useWallpaper(variant: WallpaperVariant, palette?: string[]): Wallpaper 
 	const height = Math.max(Dimensions.get('screen').height, Dimensions.get('window').height)
 	const enabled = !!theme.liquidGlass
 	const { blur } = resolveGlassConfig(theme.liquidGlass)
+	const colors = theme.colors.backgroundGradient
+	const scheme: WallpaperScheme = {
+		base: variant === 'player' ? colors[colors.length - 1] : colors[0],
+		colors: theme.colors.sceneColors ?? [],
+		intensity: theme.look.backdrop.intensity,
+		darkText: luminance(theme.colors.textPrimary) < 0.4,
+	}
 	const paletteKey = palette?.join(',') ?? ''
+	const key =
+		enabled && getLiquidGlassEffect()
+			? [width, height, blur, variant, paletteKey, scheme.base, scheme.colors.join(','), scheme.intensity, scheme.darkText].join('|')
+			: ''
 
-	return useMemo(() => {
-		if (!enabled || !getLiquidGlassEffect()) return null
-		const key = [width, height, blur, variant, paletteKey].join('|')
-		const cached = wallpaperCache.get(key)
-		if (cached) return cached
-		const scale = Math.min(PixelRatio.get(), 2)
-		const made = makeWallpaper(width, height, scale, blur, variant, paletteKey ? paletteKey.split(',') : [])
+	const paint = () => {
+		const scale = Math.min(PixelRatio.get(), 1.5)
+		const made = makeWallpaper(width, height, scale, blur, variant, paletteKey ? paletteKey.split(',') : [], scheme)
 		if (!made) return null
-		if (paletteKey) {
-			// drop the oldest album wallpapers; the default ones stay cached. Evicted images
-			// may still be on screen, so leave their disposal to the garbage collector.
-			const albumKeys = Array.from(wallpaperCache.keys()).filter((k) => !k.endsWith('|'))
-			albumKeys.slice(0, Math.max(0, albumKeys.length - MAX_ALBUM_WALLPAPERS + 1)).forEach((k) => wallpaperCache.delete(k))
-		}
 		wallpaperCache.set(key, made)
+		// drop the longest unused. Evicted images may still be on screen, so leave
+		// their disposal to the garbage collector
+		const keys = Array.from(wallpaperCache.keys())
+		keys.slice(0, Math.max(0, keys.length - MAX_WALLPAPERS)).forEach((k) => wallpaperCache.delete(k))
 		return made
-	}, [enabled, width, height, blur, variant, paletteKey])
+	}
+	const paintRef = useRef(paint)
+	paintRef.current = paint
+
+	const [, setPainted] = useState(0)
+	const last = useRef<Wallpaper | null>(null)
+
+	// A change (new song colours, edited theme) repaints after a short pause while
+	// the previous picture stays up, so the change never stalls an animation.
+	useEffect(() => {
+		if (!key || wallpaperCache.has(key)) return
+		const timer = setTimeout(() => {
+			// every surface asks, the first one paints
+			if (!wallpaperCache.has(key)) paintRef.current()
+			setPainted((v) => v + 1)
+		}, REPAINT_DELAY_MS)
+		return () => clearTimeout(timer)
+	}, [key])
+
+	if (!key) {
+		last.current = null
+		return null
+	}
+	// the very first picture is painted straight away so glass never shows an empty frame
+	last.current = cachedWallpaper(key) ?? last.current ?? paint()
+	return last.current
 }
 
 /** True when the active theme wants refracting glass and the device can draw it. */
@@ -58,6 +102,11 @@ export function useLiquidGlassEnabled(): boolean {
 interface LiquidBackdropProps {
 	variant?: WallpaperVariant
 	palette?: string[]
+	/**
+	 * For a backdrop smaller than the screen (the Studio preview): line the
+	 * wallpaper up with the screen, which is where the glass samples it.
+	 */
+	anchored?: boolean
 	children?: React.ReactNode
 }
 
@@ -65,17 +114,39 @@ interface LiquidBackdropProps {
  * Full-screen wallpaper. Glass surfaces passed as children refract this exact
  * image. Renders only its children on themes without liquid glass.
  */
-export function LiquidBackdrop({ variant = 'screen', palette, children }: LiquidBackdropProps) {
+export function LiquidBackdrop({ variant = 'screen', palette, anchored = false, children }: LiquidBackdropProps) {
 	const wallpaper = useWallpaper(variant, palette)
+	const anchor = useRef<View>(null)
+	const [offset, setOffset] = useState({ x: 0, y: 0 })
+	const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+	const locate = () => anchor.current?.measureInWindow((x, y) => setOffset({ x, y }))
+	useEffect(() => () => {
+		if (timer.current) clearTimeout(timer.current)
+	}, [])
 
 	return (
 		<WallpaperContext.Provider value={wallpaper}>
+			{anchored && (
+				<View
+					ref={anchor}
+					collapsable={false}
+					pointerEvents="none"
+					style={StyleSheet.absoluteFill}
+					onLayout={() => {
+						locate()
+						// again once any opening animation has finished
+						if (timer.current) clearTimeout(timer.current)
+						timer.current = setTimeout(locate, 450)
+					}}
+				/>
+			)}
 			{wallpaper && (
 				<Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
 					<SkiaImage
 						image={wallpaper.sharp}
-						x={0}
-						y={0}
+						x={-offset.x}
+						y={-offset.y}
 						width={wallpaper.width}
 						height={wallpaper.height}
 						fit="fill"

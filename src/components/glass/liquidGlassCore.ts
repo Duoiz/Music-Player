@@ -10,6 +10,7 @@
 import { BlurStyle, FilterMode, MipmapMode, PaintStyle, Skia, StrokeCap, TileMode } from '@shopify/react-native-skia'
 import type { SkImage, SkRuntimeEffect } from '@shopify/react-native-skia'
 import type { LiquidGlassConfig } from '../../types'
+import { mix, withAlpha } from '../../utils/color'
 
 export const LIQUID_GLASS_SKSL = `
 uniform shader sharpImage;
@@ -143,15 +144,16 @@ export function resolveGlassConfig(config?: Partial<LiquidGlassConfig>): LiquidG
 
 export type WallpaperVariant = 'screen' | 'player'
 
-/** [x, y, radius, colour, blur] on a 412 x 915 reference screen */
-type Dot = [number, number, number, string, number]
+/** [x, y, radius, colour index, blur] on a 412 x 915 reference screen */
+type Dot = [number, number, number, number, number]
 
 interface Composition {
-	base: string
 	blobs: Dot[]
 	dots: Dot[]
-	/** [x1, y1, x2, y2, width, colour] */
-	lines: [number, number, number, number, number, string][]
+	/** [x, y, radius, width, alpha]: thin glass-like hoops that make the bending visible */
+	rings: [number, number, number, number, number][]
+	/** [x1, y1, x2, y2, width, colour index or -1 for white, alpha] */
+	lines: [number, number, number, number, number, number, number][]
 }
 
 const REFERENCE_WIDTH = 412
@@ -159,40 +161,66 @@ const REFERENCE_HEIGHT = 915
 
 const COMPOSITIONS: Record<WallpaperVariant, Composition> = {
 	screen: {
-		base: '#EAE4FA',
 		blobs: [
-			[60, 80, 210, '#FFAE9C', 30],
-			[372, 390, 200, '#8FDDF7', 30],
-			[70, 825, 190, '#BBA4FF', 24],
-			[330, 880, 150, '#FFC96B', 20],
+			[60, 80, 210, 0, 30],
+			[372, 390, 200, 1, 30],
+			[70, 825, 190, 2, 24],
+			[330, 880, 150, 3, 20],
 		],
 		dots: [
-			[392, 110, 30, '#FF6F7F', 0],
-			[28, 182, 22, '#35C6F0', 0],
-			[22, 772, 34, '#FFAA3C', 0],
-			[398, 846, 44, '#FF6FA8', 0],
+			[392, 110, 30, 4, 0],
+			[28, 182, 22, 1, 0],
+			[22, 772, 34, 3, 0],
+			[398, 846, 44, 4, 0],
 		],
-		lines: [[-30, 660, 450, 540, 10, 'rgba(255,255,255,0.75)']],
-	},
-	player: {
-		base: '#DCD3F7',
-		blobs: [
-			[75, 125, 215, '#FF9C8A', 24],
-			[372, 360, 210, '#5FD2F4', 20],
-			[75, 665, 165, '#A98BFF', 14],
-			[302, 845, 150, '#FFC96B', 10],
-		],
-		dots: [
-			[396, 604, 62, '#FF6FA8', 0],
-			[22, 800, 54, '#3FB8F0', 0],
-			[96, 504, 40, '#FFAA3C', 0],
-			[292, 892, 46, '#FFF4DE', 0],
+		rings: [
+			[352, 250, 62, 3, 0.7],
+			[44, 520, 92, 2, 0.55],
 		],
 		lines: [
-			[-30, 770, 450, 545, 12, 'rgba(255,255,255,0.75)'],
-			[-30, 878, 450, 653, 8, 'rgba(123,92,240,0.4)'],
+			[-30, 660, 450, 540, 10, -1, 0.75],
+			[-30, 372, 450, 214, 4, -1, 0.6],
 		],
 	},
+	player: {
+		blobs: [
+			[75, 125, 215, 0, 24],
+			[372, 360, 210, 1, 20],
+			[75, 665, 165, 2, 14],
+			[302, 845, 150, 3, 10],
+		],
+		dots: [
+			[396, 604, 62, 4, 0],
+			[22, 800, 54, 1, 0],
+			[96, 504, 40, 3, 0],
+			[292, 892, 46, -1, 0],
+		],
+		rings: [
+			[362, 128, 74, 3, 0.7],
+			[40, 330, 56, 2, 0.6],
+		],
+		lines: [
+			[-30, 770, 450, 545, 12, -1, 0.75],
+			[-30, 878, 450, 653, 8, 2, 0.4],
+		],
+	},
+}
+
+/** The theme's own colours for the wallpaper. */
+export interface WallpaperScheme {
+	base: string
+	colors: string[]
+	/** 0 - 1, how strong the shapes are */
+	intensity: number
+	/** album colours are lightened behind dark text and darkened behind light text */
+	darkText: boolean
+}
+
+export const DEFAULT_SCHEME: WallpaperScheme = {
+	base: '#EAE4FA',
+	colors: ['#FF9C8A', '#5FD2F4', '#A98BFF', '#FFC96B', '#FF6FA8'],
+	intensity: 1,
+	darkText: true,
 }
 
 /** Minimum relative luminance for colours sitting behind dark text. */
@@ -256,6 +284,9 @@ export interface Wallpaper {
 	height: number
 }
 
+/** The blurred copy needs far fewer pixels than the sharp one. */
+const SOFT_SCALE = 0.35
+
 /**
  * Paints the wallpaper into two images.
  * @param palette optional album-art colours that replace the large blobs
@@ -266,53 +297,76 @@ export function makeWallpaper(
 	scale: number,
 	blur: number,
 	variant: WallpaperVariant,
-	palette: string[] = []
+	palette: string[] = [],
+	scheme: WallpaperScheme = DEFAULT_SCHEME
 ): Wallpaper | null {
 	const pixelWidth = Math.max(1, Math.round(width * scale))
 	const pixelHeight = Math.max(1, Math.round(height * scale))
+	const softWidth = Math.max(1, Math.round(pixelWidth * SOFT_SCALE))
+	const softHeight = Math.max(1, Math.round(pixelHeight * SOFT_SCALE))
 	const surface = Skia.Surface.MakeOffscreen(pixelWidth, pixelHeight)
-	const softSurface = Skia.Surface.MakeOffscreen(pixelWidth, pixelHeight)
+	const softSurface = Skia.Surface.MakeOffscreen(softWidth, softHeight)
 	if (!surface || !softSurface) return null
 
 	const composition = COMPOSITIONS[variant]
-	const tints = palette.map(lightenForText).filter((c): c is string => c !== null)
+	const tints = palette
+		.map((c) => (scheme.darkText ? lightenForText(c) : mix(c, '#000000', 0.5)))
+		.filter((c): c is string => c !== null)
+	const colors = scheme.colors.length > 0 ? scheme.colors : DEFAULT_SCHEME.colors
+	const colorAt = (i: number) => (i < 0 ? '#FFFFFF' : colors[i % colors.length])
+	const strength = 0.35 + 0.65 * Math.min(1, Math.max(0, scheme.intensity))
 	const sx = width / REFERENCE_WIDTH
 	const sy = height / REFERENCE_HEIGHT
 
 	const canvas = surface.getCanvas()
 	canvas.scale(pixelWidth / width, pixelHeight / height)
-	canvas.drawColor(Skia.Color(composition.base))
+	canvas.drawColor(Skia.Color(scheme.base))
 
-	const drawDot = ([x, y, r, color, soften]: Dot) => {
+	const brush = (color: string, alpha: number) => {
 		const paint = Skia.Paint()
 		paint.setAntiAlias(true)
-		paint.setColor(Skia.Color(color))
+		paint.setColor(Skia.Color(withAlpha(color, alpha * strength)))
+		return paint
+	}
+	const drawDot = ([x, y, r, , soften]: Dot, color: string) => {
+		const paint = brush(color, 1)
 		if (soften > 0) paint.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, soften * sx, true))
 		canvas.drawCircle(x * sx, y * sy, r * sx, paint)
 	}
-
-	composition.blobs.forEach(([x, y, r, color, soften], i) => {
-		drawDot([x, y, r, tints.length > 0 ? tints[i % tints.length] : color, soften])
-	})
-	composition.lines.forEach(([x1, y1, x2, y2, strokeWidth, color]) => {
-		const paint = Skia.Paint()
-		paint.setAntiAlias(true)
+	const stroke = (color: string, alpha: number, strokeWidth: number) => {
+		const paint = brush(color, alpha)
 		paint.setStyle(PaintStyle.Stroke)
 		paint.setStrokeCap(StrokeCap.Round)
 		paint.setStrokeWidth(strokeWidth * sx)
-		paint.setColor(Skia.Color(color))
-		canvas.drawLine(x1 * sx, y1 * sy, x2 * sx, y2 * sy, paint)
+		return paint
+	}
+
+	composition.blobs.forEach((dot, i) => {
+		drawDot(dot, tints.length > 0 ? tints[i % tints.length] : colorAt(dot[3]))
 	})
-	composition.dots.forEach(drawDot)
+	composition.rings.forEach(([x, y, r, strokeWidth, alpha]) => {
+		canvas.drawCircle(x * sx, y * sy, r * sx, stroke('#FFFFFF', alpha, strokeWidth))
+	})
+	composition.lines.forEach(([x1, y1, x2, y2, strokeWidth, index, alpha]) => {
+		canvas.drawLine(x1 * sx, y1 * sy, x2 * sx, y2 * sy, stroke(colorAt(index), alpha, strokeWidth))
+	})
+	composition.dots.forEach((dot) => drawDot(dot, colorAt(dot[3])))
 	surface.flush()
 	const sharp = surface.makeImageSnapshot().makeNonTextureImage()
 
 	const softCanvas = softSurface.getCanvas()
 	const softPaint = Skia.Paint()
+	softPaint.setAntiAlias(true)
 	if (blur > 0) {
-		softPaint.setImageFilter(Skia.ImageFilter.MakeBlur(blur * scale, blur * scale, TileMode.Clamp, null))
+		const sigma = blur * scale * SOFT_SCALE
+		softPaint.setImageFilter(Skia.ImageFilter.MakeBlur(sigma, sigma, TileMode.Clamp, null))
 	}
-	softCanvas.drawImage(sharp, 0, 0, softPaint)
+	softCanvas.drawImageRect(
+		sharp,
+		Skia.XYWHRect(0, 0, pixelWidth, pixelHeight),
+		Skia.XYWHRect(0, 0, softWidth, softHeight),
+		softPaint
+	)
 	softSurface.flush()
 	const soft = softSurface.makeImageSnapshot().makeNonTextureImage()
 

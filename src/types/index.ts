@@ -1,3 +1,5 @@
+import type { ThemeLook } from './look'
+
 // ============================================================
 // Core Music Types
 // ============================================================
@@ -150,6 +152,11 @@ export interface ThemeColors {
 	waveformGradient?: string[]
 	playButtonGradient?: string[]
 	pauseButtonGradient?: string[]
+	/** colours the backdrop scenery is painted with */
+	sceneColors?: string[]
+	/** screen titles and the Now Playing text, which sit on the backdrop */
+	headingColor?: string
+	headingShadow?: string
 }
 
 export interface ThemeShadow {
@@ -231,6 +238,11 @@ export interface ThemeStyle {
 	useTextures: boolean // for skeuomorphism
 	isCustom?: boolean
 	createdAt?: number
+	/** version of the saved skin format (see utils/themeSchema) */
+	schemaVersion?: number
+	/** the built-in theme this skin started from; "Reset" returns to it */
+	baseThemeId?: string
+	look?: ThemeLook
 	// Componentized Widgets & Generative Audio
 	widgets?: ThemeWidgetsConfig
 	// Remix & Attribution Chain
@@ -367,6 +379,13 @@ export interface APIConfig {
 	timeout: number
 }
 
+/** A theme after validation: nothing optional that the UI depends on. */
+export type ResolvedTheme = ThemeStyle & {
+	look: ThemeLook
+	widgets: ThemeWidgetsConfig & { audioReactivity: ThemeAudioReactivityConfig }
+}
+
+export * from './look'
 export * from './playlistGenerator'
 export * from './layout'
 export * from './vibe'

@@ -4,7 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View, LayoutChangeEvent } from 'rea
 import { BlurView } from 'expo-blur'
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useTheme } from './ThemeProvider'
+import { useSkin, useTheme } from './ThemeProvider'
 import { MiniPlayer } from './MiniPlayer'
 import { PlaybackNotice } from './PlaybackNotice'
 import { LiquidGlassSurface, useLiquidGlassEnabled } from './glass/LiquidGlass'
@@ -19,6 +19,8 @@ import * as Haptics from 'expo-haptics'
  */
 export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 	const theme = useTheme()
+	const skin = useSkin()
+	const isLiquid = theme.look.material === 'liquid'
 	const liquidGlassEnabled = useLiquidGlassEnabled()
 	const layout = useLayoutStore((s) => s.layout)
 	const insets = useSafeAreaInsets()
@@ -43,13 +45,13 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 	// Sync shared value with navigation state
 	useEffect(() => {
 		if (tabWidth > 0) {
-			const springConfig = theme.id === 'liquid-glass'
+			const springConfig = isLiquid
 				? { damping: 20, stiffness: 150, mass: 1 } // more fluid and smooth
 				: { damping: 25, stiffness: 350, mass: 0.8 }
 				
 			translateX.value = withSpring(state.index * tabWidth, springConfig)
 		}
-	}, [state.index, tabWidth, theme.id])
+	}, [state.index, tabWidth, isLiquid, translateX])
 
 	const navigateToIndex = (index: number) => {
 		const clampedIndex = Math.max(0, Math.min(index, state.routes.length - 1))
@@ -104,14 +106,13 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 			<View style={styles.tabsRow} onLayout={handleLayout}>
 				{tabWidth > 0 && (
 					<Animated.View style={[styles.scope, animatedScopeStyle, { width: tabWidth }]} pointerEvents="none">
-						<View style={[
-							styles.scopeInner, 
-							theme.id === 'frutiger-aero' 
-								? { backgroundColor: 'rgba(255,255,255,0.5)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.8)' }
-								: theme.id === 'liquid-glass'
-								? { backgroundColor: 'rgba(255,255,255,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.9)' }
-								: { backgroundColor: theme.colors.accentPrimary + '30' }
-						]} />
+						{skin.tab.indicatorKind === 'line' ? (
+							<View style={styles.scopeLine}>
+								<View style={[styles.line, skin.tab.indicator]} />
+							</View>
+						) : (
+							<View style={[styles.scopeInner, skin.tab.indicator]} />
+						)}
 					</Animated.View>
 				)}
 				{state.routes.map((route, index) => {
@@ -134,32 +135,21 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 								color={isFocused ? theme.colors.tabBarActive : theme.colors.tabBarInactive}
 								style={[
 									styles.tabIcon,
-									{ opacity: isFocused || liquidGlassEnabled ? 1 : 0.6 },
-									theme.id === 'frutiger-aero' && isFocused && {
-										textShadowColor: 'rgba(255,255,255,0.8)',
-										textShadowOffset: { width: 0, height: 0 },
-										textShadowRadius: 8,
-									}
+									{ opacity: isFocused || liquidGlassEnabled ? 1 : 0.75 },
+									isFocused && skin.tab.activeGlow,
 								]}
 							/>
 							{layout.showTabLabels && <Text
+								numberOfLines={1}
 								style={[
-									styles.tabLabel,
+									skin.tab.label,
 									{
 										color: isFocused
 											? theme.colors.tabBarActive
 											: theme.colors.tabBarInactive,
 										fontWeight: isFocused ? '700' : '500',
-										fontSize: theme.id === 'frutiger-aero' ? 10 : theme.typography.captionSize - 1,
-										fontFamily: theme.id === 'frutiger-aero' ? 'Orbitron_600SemiBold' : undefined,
-										textTransform: theme.id === 'frutiger-aero' ? 'uppercase' : 'none',
-										letterSpacing: theme.id === 'frutiger-aero' ? 1 : 0,
 									},
-									theme.id === 'frutiger-aero' && isFocused && {
-										textShadowColor: 'rgba(255,255,255,0.8)',
-										textShadowOffset: { width: 0, height: 0 },
-										textShadowRadius: 8,
-									}
+									isFocused && skin.tab.activeGlow,
 								]}
 							>
 								{label}
@@ -188,28 +178,13 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 				) : theme.useBlur ? (
 					<BlurView
 						intensity={theme.metrics.blurIntensity}
-						tint={theme.id === 'frutiger-aero' ? 'light' : 'default'}
-						style={[
-							styles.floatingNav,
-							{
-								borderColor: theme.id === 'frutiger-aero' ? 'rgba(255,255,255,0.5)' : theme.colors.divider,
-							}
-						]}
+						tint={skin.tab.blurTint}
+						style={[styles.floatingNav, { borderColor: skin.tab.bar.borderColor }]}
 					>
-						{renderTabBar()}
+						<View style={{ backgroundColor: skin.tab.bar.backgroundColor }}>{renderTabBar()}</View>
 					</BlurView>
 				) : (
-					<View
-						style={[
-							styles.floatingNav,
-							{
-								backgroundColor: theme.colors.tabBarBackground,
-								borderColor: theme.colors.divider,
-							}
-						]}
-					>
-						{renderTabBar()}
-					</View>
+					<View style={[styles.floatingNav, skin.tab.bar]}>{renderTabBar()}</View>
 				)}
 			</View>
 		</View>
@@ -254,11 +229,14 @@ const styles = StyleSheet.create({
 	scopeInner: {
 		flex: 1,
 		borderRadius: 100, // Inner pill perfectly round
-		shadowColor: '#000',
-		shadowOffset: { width: 0, height: 2 },
-		shadowOpacity: 0.1,
-		shadowRadius: 4,
-		elevation: 2,
+	},
+	scopeLine: {
+		flex: 1,
+		justifyContent: 'flex-end',
+		alignItems: 'center',
+	},
+	line: {
+		width: 26,
 	},
 	tab: {
 		alignItems: 'center',
@@ -270,8 +248,5 @@ const styles = StyleSheet.create({
 	tabIcon: {
 		fontSize: 22,
 		marginBottom: 2,
-	},
-	tabLabel: {
-		fontSize: 10,
 	},
 })

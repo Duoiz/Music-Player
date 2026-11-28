@@ -5,7 +5,7 @@ import { BlurView } from 'expo-blur'
 import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useRouter } from 'expo-router'
-import { useTheme } from './ThemeProvider'
+import { useSkin, useTheme } from './ThemeProvider'
 import { LiquidGlassSurface, useLiquidGlassEnabled } from './glass/LiquidGlass'
 import { usePlayerStore } from '../stores/playerStore'
 
@@ -41,6 +41,7 @@ const MiniPlayerProgressBar = React.memo(function MiniPlayerProgressBar() {
 
 export function MiniPlayer() {
 	const theme = useTheme()
+	const skin = useSkin()
 	const liquidGlassEnabled = useLiquidGlassEnabled()
 	const router = useRouter()
 	const currentTrack = usePlayerStore((s) => s.currentTrack)
@@ -122,54 +123,23 @@ export function MiniPlayer() {
 				</View>
 
 				{/* Play/Pause button */}
-				{theme.id === 'frutiger-aero' ? (
-					<TouchableOpacity
-						onPress={(e) => {
-							e.stopPropagation?.()
-							isPlaying ? pause() : play()
-						}}
-						style={{
-							paddingHorizontal: 16,
-							paddingVertical: 6,
-							borderRadius: 5,
-							borderWidth: 1,
-							borderColor: 'rgba(255,255,255,0.7)',
-							backgroundColor: isPlaying ? 'rgba(200,40,40,0.8)' : 'rgba(20,180,80,0.8)',
-							shadowColor: isPlaying ? 'rgba(255,80,80,0.5)' : 'rgba(0,220,100,0.5)',
-							shadowOffset: { width: 0, height: 0 },
-							shadowOpacity: 1,
-							shadowRadius: 10,
-							elevation: 4,
-						}}
+				<TouchableOpacity
+					onPress={(e) => {
+						e.stopPropagation?.()
+						isPlaying ? pause() : play()
+					}}
+					accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+					style={{ borderRadius: skin.play.radius(38), boxShadow: skin.play.shadow }}
+				>
+					<LinearGradient
+						colors={skin.play.gradient(isPlaying) as [string, string, ...string[]]}
+						start={{ x: 0, y: 0 }}
+						end={{ x: 1, y: 1 }}
+						style={[styles.playButton, { borderRadius: skin.play.radius(38) }, skin.play.ring, !!skin.play.ring.borderWidth && styles.thinRing]}
 					>
-						<Ionicons 
-							name={isPlaying ? 'pause' : 'play'} 
-							size={16} 
-							color="rgba(255,255,255,0.95)" 
-							style={{
-								textShadowColor: 'rgba(0,0,0,0.3)',
-								textShadowOffset: { width: 0, height: 1 },
-								textShadowRadius: 2,
-							}}
-						/>
-					</TouchableOpacity>
-				) : (
-					<TouchableOpacity
-						onPress={(e) => {
-							e.stopPropagation?.()
-							isPlaying ? pause() : play()
-						}}
-						style={[
-							styles.playButton,
-							{
-								backgroundColor: theme.colors.controlBackground,
-								borderRadius: 20,
-							},
-						]}
-					>
-						<Ionicons name={isPlaying ? 'pause' : 'play'} size={24} color={theme.colors.controlIcon} />
-					</TouchableOpacity>
-				)}
+						<Ionicons name={isPlaying ? 'pause' : 'play'} size={20} color={skin.play.icon} />
+					</LinearGradient>
+				</TouchableOpacity>
 			</View>
 		</>
 	)
@@ -188,27 +158,18 @@ export function MiniPlayer() {
 		<TouchableOpacity
 			style={[
 				styles.container,
-				theme.id === 'frutiger-aero' ? {
-					backgroundColor: 'rgba(0,30,70,0.85)',
-					borderTopWidth: 1,
-					borderTopColor: 'rgba(0,180,255,0.4)',
-					borderBottomWidth: 1,
-					borderBottomColor: 'rgba(0,180,255,0.4)',
-				} : !theme.useBlur ? {
-					backgroundColor: theme.colors.tabBarBackground,
-					borderTopWidth: 0.5,
-					borderTopColor: theme.colors.divider,
-				} : {
-					borderTopWidth: 0.5,
-					borderTopColor: theme.colors.divider,
-					overflow: 'hidden',
+				styles.bar,
+				{
+					borderRadius: theme.metrics.borderRadiusMedium,
+					borderColor: skin.tab.bar.borderColor,
 				},
+				!theme.useBlur && { backgroundColor: theme.colors.tabBarBackground },
 			]}
 			onPress={() => router.push('/player')}
 			activeOpacity={0.9}
 		>
 			{theme.useBlur ? (
-				<BlurView intensity={theme.metrics.blurIntensity} tint={theme.id === 'liquid-glass' ? 'light' : 'default'}>
+				<BlurView intensity={theme.metrics.blurIntensity} tint={skin.tab.blurTint}>
 					<View style={{ backgroundColor: theme.colors.tabBarBackground }}>
 						{content}
 					</View>
@@ -223,6 +184,13 @@ export function MiniPlayer() {
 const styles = StyleSheet.create({
 	container: {
 		width: '100%',
+	},
+	bar: {
+		overflow: 'hidden',
+		borderWidth: 1,
+	},
+	thinRing: {
+		borderWidth: 1,
 	},
 	progressBar: {
 		height: 2,
@@ -263,13 +231,10 @@ const styles = StyleSheet.create({
 		fontWeight: '400',
 	},
 	playButton: {
-		width: 36,
-		height: 36,
+		width: 38,
+		height: 38,
 		justifyContent: 'center',
 		alignItems: 'center',
-	},
-	playIcon: {
-		fontSize: 16,
 	},
 })
 

@@ -23,7 +23,6 @@ const MAX_DEG = 135
 
 interface SteampunkCogVolumeProps {
 	accentColor?: string
-	themeId?: string
 	audioReactive?: ThemeAudioReactivityConfig
 }
 

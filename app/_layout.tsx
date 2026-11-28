@@ -5,6 +5,8 @@ import TrackPlayer from 'react-native-track-player'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { StyleSheet, ActivityIndicator, View, Text, PermissionsAndroid, Platform } from 'react-native'
 import { ThemeProvider } from '../src/components/ThemeProvider'
+import { ThemeSafetyNet } from '../src/components/ThemeSafetyNet'
+import { PreviewBar } from '../src/components/studio/PreviewBar'
 import { setupTrackPlayer } from '../src/services/trackPlayerSetup'
 import { PlaybackService } from '../src/services/trackPlayerService'
 import { useTrackPlayerSync } from '../src/hooks/useTrackProgress'
@@ -103,37 +105,40 @@ export default function RootLayout() {
 
 	return (
 		<GestureHandlerRootView style={styles.root}>
-			<ThemeProvider>
-				<TrackPlayerSyncWrapper>
-					<StatusBar style="auto" />
-					<Stack
-						screenOptions={{
-							headerShown: false,
-						}}
-					>
-						<Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
-						<Stack.Screen
-							name="player"
-							options={{
-								presentation: 'modal',
-								animation: 'slide_from_bottom',
-								gestureEnabled: true,
-								fullScreenGestureEnabled: true,
+			<ThemeSafetyNet>
+				<ThemeProvider>
+					<TrackPlayerSyncWrapper>
+						<StatusBar style="auto" />
+						<Stack
+							screenOptions={{
+								headerShown: false,
 							}}
-						/>
-						<Stack.Screen name="admin" options={{ animation: 'slide_from_right' }} />
-						<Stack.Screen
-							name="skin-creator"
-							options={{
-								presentation: 'modal',
-								animation: 'slide_from_bottom',
-								gestureEnabled: true,
-								fullScreenGestureEnabled: true,
-							}}
-						/>
-					</Stack>
-				</TrackPlayerSyncWrapper>
-			</ThemeProvider>
+						>
+							<Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+							<Stack.Screen
+								name="player"
+								options={{
+									presentation: 'modal',
+									animation: 'slide_from_bottom',
+									gestureEnabled: true,
+									fullScreenGestureEnabled: true,
+								}}
+							/>
+							<Stack.Screen name="admin" options={{ animation: 'slide_from_right' }} />
+							<Stack.Screen
+								name="skin-creator"
+								options={{
+									presentation: 'modal',
+									animation: 'slide_from_bottom',
+									// swiping would fight the Studio's own sliders
+									gestureEnabled: false,
+								}}
+							/>
+						</Stack>
+					</TrackPlayerSyncWrapper>
+					<PreviewBar />
+				</ThemeProvider>
+			</ThemeSafetyNet>
 		</GestureHandlerRootView>
 	)
 }

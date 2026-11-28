@@ -6,7 +6,7 @@ import {
 	TouchableOpacity,
 	Animated,
 } from 'react-native'
-import { useTheme } from './ThemeProvider'
+import { useSkin, useTheme } from './ThemeProvider'
 
 interface SearchBarProps {
 	onSearch: (query: string) => void
@@ -23,6 +23,7 @@ export function SearchBar({
 	isLoading = false,
 }: SearchBarProps) {
 	const theme = useTheme()
+	const skin = useSkin()
 	const [query, setQuery] = useState('')
 	const [isFocused, setIsFocused] = useState(false)
 	const focusAnim = useRef(new Animated.Value(0)).current
@@ -73,31 +74,23 @@ export function SearchBar({
 
 	const borderColor = focusAnim.interpolate({
 		inputRange: [0, 1],
-		outputRange: [
-			theme.id === 'frutiger-aero' ? 'rgba(255,255,255,0.85)' : theme.colors.cardBorderColor,
-			theme.id === 'frutiger-aero' ? theme.colors.accentPrimary : theme.colors.accentPrimary
-		],
+		outputRange: [String(skin.field.borderColor ?? theme.colors.cardBorderColor), theme.colors.accentPrimary],
 	})
 
 	return (
 		<Animated.View
 			style={[
 				styles.container,
+				skin.field,
 				{
-					backgroundColor: theme.id === 'frutiger-aero' ? 'rgba(255,255,255,0.65)' : theme.colors.controlBackground,
 					borderRadius: theme.metrics.borderRadiusMedium,
 					borderColor: borderColor,
 					borderWidth: 1.5,
-					shadowColor: theme.id === 'frutiger-aero' ? 'rgba(0,180,255,0.3)' : theme.metrics.shadowLight.color,
-					shadowOffset: theme.metrics.shadowLight.offset,
-					shadowOpacity: isFocused ? 0.6 : 0.2,
-					shadowRadius: theme.id === 'frutiger-aero' ? 10 : theme.metrics.shadowLight.radius,
-					elevation: theme.metrics.shadowLight.elevation,
 				},
 			]}
 		>
 			<TouchableOpacity onPress={handleSubmit} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} activeOpacity={0.7}>
-				<Ionicons name="search" size={20} color={theme.id === 'frutiger-aero' ? theme.colors.textSecondary : theme.colors.textMuted} style={styles.searchIcon} />
+				<Ionicons name="search" size={20} color={theme.colors.textSecondary} style={styles.searchIcon} />
 			</TouchableOpacity>
 			<TextInput
 				style={[
@@ -105,7 +98,7 @@ export function SearchBar({
 					{
 						color: theme.colors.textPrimary,
 						fontSize: theme.typography.bodySize,
-						fontFamily: theme.id === 'frutiger-aero' ? 'Rajdhani_600SemiBold' : undefined,
+						fontFamily: theme.typography.fontFamily,
 					},
 				]}
 				value={query}

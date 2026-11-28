@@ -13,10 +13,10 @@ import { useIsFocused, useRouter } from 'expo-router'
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, withSequence } from 'react-native-reanimated'
 import { LinearGradient } from 'expo-linear-gradient'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useTheme } from '../../src/components/ThemeProvider'
+import { useSkin, useTheme } from '../../src/components/ThemeProvider'
 import { GlassCard } from '../../src/components/GlassCard'
 import { SearchBar } from '../../src/components/SearchBar'
-import { BackgroundParticles } from '../../src/components/BackgroundParticles'
+import { ThemeBackdrop } from '../../src/components/backdrop/ThemeBackdrop'
 import { SongListItem } from '../../src/components/SongListItem'
 import { usePlayerStore } from '../../src/stores/playerStore'
 import { searchSongs } from '../../src/services/api'
@@ -135,6 +135,7 @@ function HeroBlobs() {
  */
 export default function SearchScreen() {
 	const theme = useTheme()
+	const skin = useSkin()
 	const play = usePlayerStore((s) => s.play)
 	const currentTrack = usePlayerStore((s) => s.currentTrack)
 
@@ -275,9 +276,9 @@ export default function SearchScreen() {
 			{!hasSearched && (
 				<View style={styles.home}>
 					<GlassCard style={[styles.heroCard, { overflow: 'hidden' as const }]} intensity="light">
-						{theme.id === 'frutiger-aero' && <HeroBlobs />}
+						{theme.look.material === 'gloss' && <HeroBlobs />}
 						<View style={styles.heroRow}>
-							<Ionicons name="headset" size={40} color={theme.id === 'frutiger-aero' ? 'rgba(0,120,200,0.8)' : theme.colors.accentPrimary} />
+							<Ionicons name="headset" size={40} color={theme.colors.accentPrimary} />
 							<View style={styles.heroText}>
 								<Text style={[styles.heroTitle, { color: theme.colors.textPrimary, fontWeight: '700' }]}>
 									{currentTrack ? 'Now playing' : 'Ready to play'}
@@ -300,7 +301,7 @@ export default function SearchScreen() {
 					</View>
 
 					{shownSongs.length > 0 && (
-						<Text style={[styles.sectionTitle, { color: theme.colors.textPrimary }]}>{suggestions.title}</Text>
+						<Text style={[styles.sectionTitle, skin.heading]}>{suggestions.title}</Text>
 					)}
 				</View>
 			)}
@@ -344,7 +345,7 @@ export default function SearchScreen() {
 			end={theme.colors.backgroundGradientEnd}
 			style={styles.container}
 		>
-			<BackgroundParticles />
+			<ThemeBackdrop />
 			<SafeAreaView style={styles.safeArea} edges={['top']}>
 				{/* Fixed Search Header — never unmounts, preserves focus and keyboard state */}
 				<View style={styles.fixedHeader}>
@@ -352,15 +353,8 @@ export default function SearchScreen() {
 						<Text
 							style={[
 								styles.title,
-								{
-									color: theme.colors.textPrimary,
-									fontSize: 32,
-									fontWeight: theme.typography.titleWeight,
-									fontFamily: theme.typography.fontFamily,
-									textShadowColor: theme.typography.textShadowColor,
-									textShadowOffset: theme.typography.textShadowOffset,
-									textShadowRadius: theme.typography.textShadowRadius,
-								},
+								skin.heading,
+								{ fontSize: theme.typography.titleSize + 12, fontWeight: theme.typography.titleWeight },
 							]}
 						>
 							Discover

@@ -13,10 +13,10 @@ import {
 import { LinearGradient } from 'expo-linear-gradient'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { useTheme } from '../../src/components/ThemeProvider'
+import { useSkin, useTheme } from '../../src/components/ThemeProvider'
 import { ThemeCard } from '../../src/components/ThemeCard'
 import { CustomizeSheet } from '../../src/components/CustomizeSheet'
-import { BackgroundParticles } from '../../src/components/BackgroundParticles'
+import { ThemeBackdrop } from '../../src/components/backdrop/ThemeBackdrop'
 import { useThemeStore } from '../../src/stores/themeStore'
 import { allThemes, freeThemes, premiumThemes } from '../../src/themes'
 import { importThemeFromJSON } from '../../src/utils/themeBuilder'
@@ -35,6 +35,7 @@ const featuredTheme: ThemeStyle | undefined =
 export default function ThemesScreen() {
 	const router = useRouter()
 	const theme = useTheme()
+	const skin = useSkin()
 	const activeThemeId = useThemeStore((s) => s.activeThemeId)
 	const setTheme = useThemeStore((s) => s.setTheme)
 	const isThemeUnlocked = useThemeStore((s) => s.isThemeUnlocked)
@@ -87,13 +88,18 @@ export default function ThemesScreen() {
 
 	const handleRemixTheme = useCallback(
 		(themeId: string) => {
+			// customizing copies a theme, so a locked one has to be unlocked first
+			if (!isThemeUnlocked(themeId)) {
+				handleThemePress(themeId)
+				return
+			}
 			Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
 			router.push({
 				pathname: '/skin-creator',
 				params: { remixThemeId: themeId },
 			})
 		},
-		[router]
+		[router, isThemeUnlocked, handleThemePress]
 	)
 
 	const handleDeleteCustomTheme = useCallback(
@@ -155,7 +161,6 @@ export default function ThemesScreen() {
 	]
 
 	const accent = theme.colors.accentPrimary
-	const isAero = theme.id === 'frutiger-aero'
 
 	const renderItem = useCallback(
 		({ item }: { item: ThemeStyle }) => {
@@ -273,23 +278,13 @@ export default function ThemesScreen() {
 			end={theme.colors.backgroundGradientEnd}
 			style={styles.container}
 		>
-			<BackgroundParticles />
+			<ThemeBackdrop />
 			<SafeAreaView style={styles.safeArea} edges={['top']}>
 				{/* Pinned header: title, actions and filters stay visible while the grid scrolls */}
 				<View style={styles.header}>
 					<View style={styles.titleRow}>
 						<Text
-							style={[
-								styles.title,
-								{
-									color: theme.colors.textPrimary,
-									fontWeight: theme.typography.titleWeight,
-									fontFamily: theme.typography.fontFamily,
-									textShadowColor: theme.typography.textShadowColor,
-									textShadowOffset: theme.typography.textShadowOffset,
-									textShadowRadius: theme.typography.textShadowRadius,
-								},
-							]}
+							style={[styles.title, skin.heading, { fontWeight: theme.typography.titleWeight }]}
 						>
 							Themes
 						</Text>
@@ -334,7 +329,7 @@ export default function ThemesScreen() {
 										styles.filterChip,
 										active
 											? { backgroundColor: accent }
-											: { backgroundColor: isAero ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.1)' },
+											: { backgroundColor: theme.colors.controlBackground },
 									]}
 								>
 									<Text
@@ -343,7 +338,7 @@ export default function ThemesScreen() {
 											styles.filterText,
 											active
 												? { color: theme.colors.textOnAccent, fontWeight: '700' }
-												: { color: theme.colors.textSecondary },
+												: { color: theme.colors.controlIcon },
 										]}
 									>
 										{f.label}

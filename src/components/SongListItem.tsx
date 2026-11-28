@@ -9,7 +9,8 @@ import Animated, {
 	withTiming,
 	withSequence,
 } from 'react-native-reanimated'
-import { useTheme } from './ThemeProvider'
+import { useSkin, useTheme } from './ThemeProvider'
+import { useSheetColors } from './useSheetColors'
 import { useDownloadStore, selectIsDownloaded } from '../stores/downloadStore'
 import { usePlayerStore } from '../stores/playerStore'
 import { formatTime } from '../utils/formatTime'
@@ -70,7 +71,9 @@ export const SongListItem = React.memo(function SongListItem({
 	onRemove,
 }: SongListItemProps) {
 	const theme = useTheme()
-	const isAero = theme.id === 'frutiger-aero'
+	const skin = useSkin()
+	const sheet = useSheetColors()
+	const isAero = theme.look.material === 'gloss'
 	const isDownloaded = useDownloadStore((s) => selectIsDownloaded(s, song.id))
 	const downloadProgress = useDownloadStore((s) => s.activeDownloads[song.id])
 	const isDownloading = downloadProgress !== undefined
@@ -93,26 +96,12 @@ export const SongListItem = React.memo(function SongListItem({
 	const closeTags = React.useCallback(() => setEditTagsVisible(false), [])
 	const handlePress = React.useCallback(() => onPress(song), [onPress, song])
 
-	const menuIconColor = isAero ? 'rgba(180,240,255,0.95)' : theme.colors.textPrimary
+	const menuIconColor = sheet.text
 	const menuTextStyle = { color: menuIconColor }
 
 	return (
 		<TouchableOpacity
-			style={[
-				styles.container,
-				isAero
-					? {
-							backgroundColor: isActive ? 'rgba(0,160,255,0.2)' : 'transparent',
-							borderBottomWidth: 1,
-							borderBottomColor: 'rgba(255,255,255,0.07)',
-							borderLeftWidth: 2,
-							borderLeftColor: isActive ? 'rgba(0,200,255,0.8)' : 'transparent',
-						}
-					: {
-							backgroundColor: isActive ? theme.colors.controlBackgroundActive : 'transparent',
-							borderRadius: theme.metrics.borderRadiusSmall,
-						},
-			]}
+			style={[styles.container, skin.row.base, isActive && skin.row.active]}
 			onPress={handlePress}
 			activeOpacity={0.7}
 		>
@@ -125,16 +114,8 @@ export const SongListItem = React.memo(function SongListItem({
 						<Text
 							style={[
 								styles.index,
-								isAero
-									? {
-											color: isActive ? 'rgba(0,220,255,0.9)' : 'rgba(0,150,200,0.5)',
-											fontSize: 9,
-											fontFamily: 'Orbitron_600SemiBold',
-										}
-									: {
-											color: theme.colors.textMuted,
-											fontSize: theme.typography.captionSize,
-										},
+								skin.row.meta,
+								isActive && { color: skin.row.metaActive },
 							]}
 						>
 							{isAero ? String(index + 1).padStart(2, '0') : index + 1}
@@ -220,7 +201,7 @@ export const SongListItem = React.memo(function SongListItem({
 					<Ionicons
 						name="checkmark-circle"
 						size={14}
-						color={isAero ? 'rgba(0,255,100,0.8)' : theme.colors.accentPrimary}
+						color={theme.colors.accentPrimary}
 						style={styles.downloadedIcon}
 					/>
 				)}
@@ -240,17 +221,8 @@ export const SongListItem = React.memo(function SongListItem({
 						<Text
 							style={[
 								styles.duration,
-								isAero
-									? {
-											color: isActive ? 'rgba(0,200,255,0.8)' : 'rgba(0,150,200,0.5)',
-											fontSize: 9,
-											fontFamily: 'Orbitron_600SemiBold',
-											letterSpacing: 1,
-										}
-									: {
-											color: theme.colors.textMuted,
-											fontSize: theme.typography.captionSize,
-										},
+								skin.row.meta,
+								isActive && { color: skin.row.metaActive },
 							]}
 						>
 							{formatTime(song.duration)}
@@ -265,7 +237,7 @@ export const SongListItem = React.memo(function SongListItem({
 							<Ionicons
 								name="ellipsis-vertical"
 								size={16}
-								color={isAero ? 'rgba(0,200,255,0.7)' : theme.colors.textMuted}
+								color={theme.colors.textMuted}
 							/>
 						</TouchableOpacity>
 
@@ -280,13 +252,7 @@ export const SongListItem = React.memo(function SongListItem({
 									<View
 										style={[
 											styles.modalContent,
-											isAero
-												? {
-														backgroundColor: 'rgba(0,30,70,0.95)',
-														borderColor: 'rgba(0,180,255,0.4)',
-														borderWidth: 1,
-													}
-												: { backgroundColor: theme.colors.controlBackground },
+											{ backgroundColor: sheet.surface, borderColor: sheet.border, borderWidth: 1 },
 										]}
 									>
 										<TouchableOpacity

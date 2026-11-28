@@ -25,6 +25,16 @@ export const liquidGlass: ThemeStyle = {
 		blur: 8,
 		tint: 0.4,
 	},
+	look: {
+		material: 'liquid',
+		backdrop: { scene: 'liquid', intensity: 1, motion: false, albumTint: true },
+		surface: { sheen: 0.5, glow: 0 },
+		slider: { thickness: 10, thumbSize: 22, thumb: 'pill' },
+		buttons: { shape: 'circle', playSize: 76 },
+		heading: { casing: 'none', spacing: -0.4 },
+		tabBar: { indicator: 'pill' },
+		carousel: { cardScale: 1, spread: 38, neighbors: 'on-drag', cardOpacity: 0.72 },
+	},
 	colors: {
 		// Background — shows only until the glass wallpaper is drawn
 		backgroundGradient: ['#EAE4FA', '#E2DCF7', '#DCD3F7'],
@@ -65,6 +75,11 @@ export const liquidGlass: ThemeStyle = {
 		shadowColor: 'rgba(0, 0, 0, 0.05)',
 		divider: 'rgba(0, 0, 0, 0.04)',
 		overlay: 'rgba(0, 0, 0, 0.1)',
+
+		// Scenery and headings
+		sceneColors: ['#FF9C8A', '#5FD2F4', '#A98BFF', '#FFC96B', '#FF6FA8'],
+		headingColor: '#14121F',
+		headingShadow: 'rgba(255, 255, 255, 0.55)',
 	},
 	metrics: {
 		borderRadiusLarge: 32,

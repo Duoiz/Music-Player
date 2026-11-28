@@ -16,6 +16,16 @@ export const frutigerAero: ThemeStyle = {
 	useBlur: true,
 	useInnerShadows: false,
 	useTextures: false,
+	look: {
+		material: 'gloss',
+		backdrop: { scene: 'bubbles', intensity: 0.85, motion: true, albumTint: true },
+		surface: { sheen: 0.85, glow: 0.35 },
+		slider: { thickness: 8, thumbSize: 18, thumb: 'jewel' },
+		buttons: { shape: 'circle', playSize: 76 },
+		heading: { casing: 'lowercase', spacing: 0 },
+		tabBar: { indicator: 'glow' },
+		carousel: { cardScale: 1, spread: 38, neighbors: 'on-drag', cardOpacity: 0.9 },
+	},
 	colors: {
 		// Background (Smoother, mid-tone radial gradient)
 		backgroundGradient: ['#6bc5e8', '#40a9d4', '#1f85b3', '#11658f'],
@@ -29,8 +39,8 @@ export const frutigerAero: ThemeStyle = {
 
 		// Text
 		textPrimary: '#123655',
-		textSecondary: '#3D6E8F',
-		textMuted: '#3D6E8F',
+		textSecondary: '#1B4560',
+		textMuted: '#2A5878',
 		textOnAccent: '#FFFFFF',
 
 		// Accent
@@ -64,6 +74,11 @@ export const frutigerAero: ThemeStyle = {
 		waveformGradient: ['#00c8ff', '#40ffd0'],
 		playButtonGradient: ['rgba(100, 240, 150, 0.85)', 'rgba(20, 180, 80, 0.8)'],
 		pauseButtonGradient: ['rgba(255, 100, 100, 0.85)', 'rgba(200, 40, 40, 0.8)'],
+
+		// Scenery and headings
+		sceneColors: ['#BDF4FF', '#5CE1FF', '#7CF0A8', '#FFFFFF'],
+		headingColor: '#F2FCFF',
+		headingShadow: 'rgba(0, 38, 78, 0.65)',
 	},
 	metrics: {
 		borderRadiusLarge: 12,

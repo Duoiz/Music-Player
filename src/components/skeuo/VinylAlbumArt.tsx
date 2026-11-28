@@ -19,7 +19,8 @@ const VINYL_SIZE = SLEEVE_SIZE * 0.95
 interface VinylAlbumArtProps {
 	artwork?: string
 	isPlaying: boolean
-	themeId?: string
+	/** pale plastic sleeve instead of dark metal */
+	soft?: boolean
 	accentColor?: string
 }
 
@@ -32,7 +33,7 @@ interface VinylAlbumArtProps {
 export const VinylAlbumArt = React.memo(function VinylAlbumArt({
 	artwork,
 	isPlaying,
-	themeId = 'skeuomorphism',
+	soft = false,
 	accentColor = '#FF9F0A',
 }: VinylAlbumArtProps) {
 	const rotation = useSharedValue(0)
@@ -66,7 +67,7 @@ export const VinylAlbumArt = React.memo(function VinylAlbumArt({
 		],
 	}))
 
-	const isNeumorphic = themeId === 'neomorphism'
+	const isNeumorphic = soft
 
 	return (
 		<View style={styles.container}>

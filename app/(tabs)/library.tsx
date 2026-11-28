@@ -16,9 +16,9 @@ import {
 } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useTheme } from '../../src/components/ThemeProvider'
+import { useSkin, useTheme } from '../../src/components/ThemeProvider'
 import { GlassCard } from '../../src/components/GlassCard'
-import { BackgroundParticles } from '../../src/components/BackgroundParticles'
+import { ThemeBackdrop } from '../../src/components/backdrop/ThemeBackdrop'
 import { SongListItem, SONG_ROW_HEIGHT } from '../../src/components/SongListItem'
 import { PlaylistModal } from '../../src/components/PlaylistModal'
 import { AutoPlaylistModal } from '../../src/components/AutoPlaylistModal'
@@ -230,7 +230,8 @@ function AlphaRail({ available, onSelect, color, dimColor, bubbleBackground, bub
 
 export default function LibraryScreen() {
 	const theme = useTheme()
-	const isAero = theme.id === 'frutiger-aero'
+	const skin = useSkin()
+	const isAero = theme.look.material === 'gloss'
 	const haptic = useHapticFeedback()
 	const queue = usePlayerStore((s) => s.queue)
 	const clearQueue = usePlayerStore((s) => s.clearQueue)
@@ -385,21 +386,14 @@ export default function LibraryScreen() {
 		: undefined
 
 	const accent = theme.colors.accentPrimary
-	const pillBackground = isAero ? 'rgba(0, 180, 255, 0.25)' : accent + '25'
+	const pillBackground = accent + '25'
 	const pm = usePillMetrics()
 	const [healthVisible, setHealthVisible] = useState(false)
 	const fieldBackground = isAero ? 'rgba(10, 45, 75, 0.55)' : theme.colors.controlBackground
-	const titleStyle = isAero
-		? {
-				color: 'rgba(230,250,255,1)',
-				fontSize: 30,
-				fontFamily: 'Rajdhani_700Bold',
-				textShadowColor: 'rgba(0,0,0,0.6)',
-				textShadowOffset: { width: 0, height: 2 },
-				textShadowRadius: 6,
-				textTransform: 'lowercase' as const,
-			}
-		: { color: theme.colors.textPrimary, fontSize: 26, fontWeight: '800' as const }
+	const titleStyle = [
+		skin.heading,
+		{ fontSize: theme.typography.titleSize + 8, fontWeight: theme.typography.titleWeight },
+	]
 
 	const renderEmpty = (
 		title: string,
@@ -407,8 +401,8 @@ export default function LibraryScreen() {
 		icon: keyof typeof Ionicons.glyphMap,
 		actionButton?: React.ReactNode
 	) => (
-		<GlassCard style={styles.emptyCard} intensity="light" variant={isAero ? 'dark' : 'default'}>
-			<Ionicons name={icon} size={44} color={isAero ? 'rgba(0,180,255,0.7)' : theme.colors.textMuted} />
+		<GlassCard style={styles.emptyCard} intensity="light" variant={skin.insetVariant}>
+			<Ionicons name={icon} size={44} color={theme.colors.textMuted} />
 			<Text
 				style={[
 					styles.emptyTitle,
@@ -533,7 +527,7 @@ export default function LibraryScreen() {
 		if (isScanning && deviceTracks.length === 0) {
 			return (
 				<View style={styles.emptyWrap}>
-					<GlassCard style={styles.emptyCard} intensity="light" variant={isAero ? 'dark' : 'default'}>
+					<GlassCard style={styles.emptyCard} intensity="light" variant={skin.insetVariant}>
 						<ActivityIndicator size="large" color={accent} />
 						<Text style={[styles.emptyTitle, { color: theme.colors.textPrimary }]}>
 							Scanning device storage…
@@ -678,7 +672,7 @@ export default function LibraryScreen() {
 			end={theme.colors.backgroundGradientEnd}
 			style={styles.container}
 		>
-			<BackgroundParticles />
+			<ThemeBackdrop />
 			<SafeAreaView style={styles.safeArea} edges={['top']}>
 				{/* Pinned header: stays on screen while the list scrolls */}
 				<View style={styles.header}>

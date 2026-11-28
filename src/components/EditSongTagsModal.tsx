@@ -84,7 +84,7 @@ export function EditSongTagsModal({ visible, song, onClose }: EditSongTagsModalP
 					style={styles.card}
 					refract={false}
 					intensity="heavy"
-					variant={theme.id === 'frutiger-aero' ? 'dark' : 'default'}
+					variant={theme.look.material === 'gloss' ? 'dark' : 'default'}
 				>
 					{/* Header */}
 					<View style={styles.header}>

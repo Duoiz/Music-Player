@@ -8,6 +8,7 @@ import type {
 	VibeBundle,
 } from '../types'
 import { sanitizeLayout } from './layout'
+import { normalizeTheme } from './themeSchema'
 
 const MAX_VIBE_CHARS = 300_000
 const MOODS: PlaylistMood[] = ['chill', 'workout', 'study', 'hype', 'party', 'night', 'all']
@@ -77,14 +78,13 @@ export function parseVibe(json: string): VibeBundle | null {
 			return null
 		}
 		const author = typeof raw.author === 'string' ? raw.author.slice(0, 40) : 'Anonymous'
-		const theme: ThemeStyle = {
+		const theme: ThemeStyle = normalizeTheme({
 			...t,
 			id: `custom-vibe-${Date.now()}`,
-			isCustom: true,
-			isPremium: false,
+			baseThemeId: t.baseThemeId ?? t.id,
 			createdAt: Date.now(),
 			forkedFrom: t.forkedFrom ?? { id: String(t.id ?? ''), name: t.name, author: t.author ?? author },
-		}
+		})
 		return {
 			format: 'music-player-vibe',
 			version: 1,

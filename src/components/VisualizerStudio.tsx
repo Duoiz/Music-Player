@@ -114,7 +114,7 @@ export function VisualizerStudio() {
 	const theme = useTheme()
 	const haptic = useHapticFeedback()
 	const isFocused = useIsFocused()
-	const isDark = theme.id === 'frutiger-aero'
+	const isDark = theme.look.material === 'gloss'
 	const accent = theme.colors.accentPrimary
 
 	const currentTrack = usePlayerStore((s) => s.currentTrack)

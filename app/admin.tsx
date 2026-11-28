@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { useTheme } from '../src/components/ThemeProvider'
-import { BackgroundParticles } from '../src/components/BackgroundParticles'
+import { ThemeBackdrop } from '../src/components/backdrop/ThemeBackdrop'
 import { useApiLogStore, ApiErrorEntry, ApiStats } from '../src/stores/apiLogStore'
 import { API_DEFINITIONS, ApiName, ERROR_LABELS, friendlyMessage } from '../src/logging/errors'
 import { API_BASE_URL } from '../src/services/api'
@@ -91,7 +91,7 @@ export default function AdminScreen() {
 			end={theme.colors.backgroundGradientEnd}
 			style={styles.fill}
 		>
-			<BackgroundParticles />
+			<ThemeBackdrop />
 			<SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
 				<View style={styles.header}>
 					{headerButton('chevron-back', 'Back', () => router.back())}

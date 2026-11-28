@@ -3,14 +3,17 @@ import { Ionicons } from '@expo/vector-icons'
 import { StyleSheet, Text, View } from 'react-native'
 import { Slider } from 'react-native-awesome-slider'
 import { useSharedValue } from 'react-native-reanimated'
-import { useTheme } from './ThemeProvider'
+import { useSkin, useTheme } from './ThemeProvider'
 import { usePlayerStore } from '../stores/playerStore'
+import { withAlpha } from '../utils/color'
 
 /**
  * Interactive volume slider wired to TrackPlayer.setVolume().
+ * `minimal` is a hairline track with a small knob and nothing else around it.
  */
-export function VolumeSlider() {
+export function VolumeSlider({ minimal = false }: { minimal?: boolean }) {
 	const theme = useTheme()
+	const skin = useSkin()
 	const volume = usePlayerStore((s) => s.volume)
 	const setVolume = usePlayerStore((s) => s.setVolume)
 
@@ -30,17 +33,24 @@ export function VolumeSlider() {
 	)
 
 	const volumeIcon = volume === 0 ? 'volume-mute' : volume < 0.3 ? 'volume-low' : volume < 0.7 ? 'volume-medium' : 'volume-high'
+	const aqua = theme.look.material === 'gloss'
+	const thickness = minimal ? 3 : Math.max(4, skin.slider.thickness - 2)
+	const thumbScale = minimal ? 0.65 : 0.9
+	const thumbWidth = skin.slider.thumbWidth * thumbScale
+	const label = [styles.value, { color: theme.colors.headingColor, fontFamily: skin.tab.label.fontFamily }]
 
 	return (
-		<View style={[styles.container, theme.id === 'frutiger-aero' && styles.containerFrutiger]}>
-			{theme.id === 'frutiger-aero' ? (
-				<Text style={styles.volLabel}>VOL</Text>
-			) : (
+		<View
+			style={[
+				styles.container,
+				aqua && !minimal && [styles.pane, { backgroundColor: withAlpha('#FFFFFF', 0.16) }],
+			]}
+		>
+			{!minimal && (
 				<Ionicons
 					name={volumeIcon as keyof typeof Ionicons.glyphMap}
 					size={20}
-					color={theme.id === 'neomorphism' ? theme.colors.textSecondary : theme.colors.textPrimary}
-					style={styles.icon}
+					color={theme.colors.headingColor}
 				/>
 			)}
 			<Slider
@@ -49,84 +59,34 @@ export function VolumeSlider() {
 				maximumValue={max}
 				onSlidingComplete={handleSlidingComplete}
 				theme={{
-					maximumTrackTintColor:
-						theme.id === 'frutiger-aero'
-							? 'rgba(0,50,100,0.45)'
-							: theme.id === 'neomorphism'
-							? '#DCE0EB'
-							: theme.colors.progressTrack,
-					minimumTrackTintColor:
-						theme.id === 'frutiger-aero'
-							? '#00bfff'
-							: theme.id === 'neomorphism'
-							? '#FF5A5F'
-							: theme.colors.accentPrimary,
-					bubbleBackgroundColor:
-						theme.id === 'frutiger-aero'
-							? '#0078d4'
-							: theme.id === 'neomorphism'
-							? '#FF5A5F'
-							: theme.colors.accentPrimary,
+					maximumTrackTintColor: skin.slider.track,
+					minimumTrackTintColor: skin.slider.fill,
+					bubbleBackgroundColor: theme.colors.accentPrimary,
 					bubbleTextColor: theme.colors.textOnAccent,
 				}}
+				sliderHeight={thickness}
 				containerStyle={[
-					styles.slider,
-					theme.id === 'frutiger-aero' && {
-						borderRadius: 3,
-						borderWidth: 1,
-						borderColor: 'rgba(0,100,180,0.35)',
-					},
-					theme.id === 'neomorphism' && {
-						backgroundColor: '#DCE0EB',
-						borderRadius: 6,
-						borderWidth: 1,
-						borderColor: 'rgba(154, 167, 189, 0.45)',
-					},
+					skin.slider.trackStyle,
+					{ height: thickness, borderRadius: thickness / 2 },
+					minimal && { borderWidth: 0, boxShadow: undefined },
 				]}
 				renderThumb={() => (
 					<View
 						style={[
-							styles.thumb,
-							theme.id === 'frutiger-aero' && {
-								backgroundColor: '#fff',
-								borderColor: 'rgba(0,150,220,0.5)',
-								borderWidth: 1,
-								shadowColor: 'rgba(0,180,255,0.9)',
-								shadowOffset: { width: 0, height: 0 },
-								shadowOpacity: 1,
-								shadowRadius: 8,
-								elevation: 8,
-							},
-							theme.id === 'neomorphism' && {
-								width: 18,
-								height: 18,
-								borderRadius: 9,
-								backgroundColor: '#E6E9F2',
-								borderWidth: 2,
-								borderColor: '#FFFFFF',
-								shadowColor: '#A3B1C6',
-								shadowOffset: { width: 2, height: 2 },
-								shadowOpacity: 0.8,
-								shadowRadius: 4,
-								elevation: 4,
+							skin.slider.thumb,
+							{
+								width: thumbWidth,
+								height: Number(skin.slider.thumb.height) * thumbScale,
+								borderRadius: skin.slider.thumbWidth,
 							},
 						]}
 					/>
 				)}
-				thumbWidth={theme.id === 'neomorphism' ? 18 : 14}
+				thumbWidth={thumbWidth}
 				bubble={(value: number) => `${Math.round(value * 100)}%`}
 				style={styles.sliderOuter}
 			/>
-			{theme.id === 'frutiger-aero' || theme.id === 'neomorphism' ? (
-				<Text
-					style={[
-						styles.volValue,
-						theme.id === 'neomorphism' && { color: theme.colors.textSecondary, fontWeight: '700' },
-					]}
-				>
-					{Math.round(volume * 100)}%
-				</Text>
-			) : null}
+			{!minimal && <Text style={label}>{Math.round(volume * 100)}%</Text>}
 		</View>
 	)
 }
@@ -138,71 +98,20 @@ const styles = StyleSheet.create({
 		gap: 10,
 		paddingVertical: 4,
 	},
-	containerFrutiger: {
-		backgroundColor: 'rgba(255,255,255,0.5)',
-		borderRadius: 12,
+	pane: {
+		borderRadius: 14,
 		borderWidth: 1,
-		borderColor: 'rgba(255,255,255,0.8)',
+		borderColor: 'rgba(255,255,255,0.45)',
 		paddingHorizontal: 12,
 		paddingVertical: 8,
 	},
-	volLabel: {
-		fontFamily: 'Orbitron_600SemiBold',
+	value: {
 		fontSize: 10,
-		color: '#0c3552',
-		letterSpacing: 1,
-		minWidth: 26,
-	},
-	volValue: {
-		fontFamily: 'Orbitron_600SemiBold',
-		fontSize: 10,
-		color: '#0c3552',
+		fontWeight: '600',
 		minWidth: 32,
 		textAlign: 'right',
-	},
-	icon: {
-		fontSize: 16,
 	},
 	sliderOuter: {
 		flex: 1,
 	},
-	slider: {
-		height: 6,
-		borderRadius: 3,
-	},
-	thumb: {
-		width: 14,
-		height: 14,
-		borderRadius: 7,
-		backgroundColor: '#fff',
-	},
-	neomorphKnobContainer: {
-		width: 100,
-		height: 100,
-		borderRadius: 50,
-		justifyContent: 'center',
-		alignItems: 'center',
-		shadowOffset: { width: 4, height: 4 },
-		shadowOpacity: 0.15,
-		shadowRadius: 10,
-		elevation: 8,
-		position: 'relative',
-	},
-	neomorphOuterShadow: {
-		...StyleSheet.absoluteFillObject,
-		borderRadius: 50,
-		backgroundColor: 'transparent',
-	},
-	neomorphTopHighlight: {
-		...StyleSheet.absoluteFillObject,
-		borderRadius: 50,
-		shadowColor: '#ffffff',
-		shadowOffset: { width: -4, height: -4 },
-		shadowOpacity: 0.8,
-		shadowRadius: 8,
-		backgroundColor: 'transparent',
-		pointerEvents: 'none',
-	}
 })
-
-

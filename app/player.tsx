@@ -11,18 +11,18 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { Image } from 'expo-image'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { useTheme } from '../src/components/ThemeProvider'
+import { useSkin, useTheme } from '../src/components/ThemeProvider'
 import { GlassCard } from '../src/components/GlassCard'
 import { ProgressBar } from '../src/components/ProgressBar'
 import { VolumeSlider } from '../src/components/VolumeSlider'
-import { BackgroundParticles } from '../src/components/BackgroundParticles'
+import { ThemeBackdrop } from '../src/components/backdrop/ThemeBackdrop'
 import { LiquidBackdrop, MaybeLiquidGlass, useLiquidGlassEnabled } from '../src/components/glass/LiquidGlass'
 import { VinylAlbumArt } from '../src/components/skeuo/VinylAlbumArt'
 import { RotaryVolumeKnob } from '../src/components/skeuo/RotaryVolumeKnob'
 import { SteampunkCogVolume } from '../src/components/skeuo/SteampunkCogVolume'
 import { NeumorphicPlayButton } from '../src/components/controls/NeumorphicPlayButton'
-import { NeumorphicSurface } from '../src/components/surfaces/NeumorphicSurface'
 import { GlassCylinderCarousel } from '../src/components/glass/GlassCylinderCarousel'
+import { SideBeatPulse } from '../src/components/SideBeatPulse'
 import { usePlayerStore } from '../src/stores/playerStore'
 import { useHapticFeedback } from '../src/hooks/useHapticFeedback'
 import { useAudioReactivity } from '../src/hooks/useAudioReactivity'
@@ -30,6 +30,7 @@ import { AlbumBeatVisualizer } from '../src/components/AlbumBeatVisualizer'
 import { useAlbumGeometry } from '../src/hooks/useAlbumGeometry'
 import Animated from 'react-native-reanimated'
 import { extractImageColors } from '../src/utils/imageColors'
+import { withAlpha } from '../src/utils/color'
 import type { RepeatMode } from '../src/types'
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window')
@@ -42,6 +43,7 @@ const ALBUM_ART_SIZE = SCREEN_WIDTH - 80
  */
 export default function PlayerScreen() {
 	const theme = useTheme()
+	const skin = useSkin()
 	const liquidGlassEnabled = useLiquidGlassEnabled()
 	const router = useRouter()
 	const haptic = useHapticFeedback()
@@ -59,50 +61,38 @@ export default function PlayerScreen() {
 	const setRepeatMode = usePlayerStore((s) => s.setRepeatMode)
 	const toggleShuffle = usePlayerStore((s) => s.toggleShuffle)
 
-	const [bgColors, setBgColors] = useState<string[]>(
-		theme.colors.backgroundGradient
-	)
+	/** background colours taken from the current cover, when the theme wants them */
+	const [albumColors, setAlbumColors] = useState<string[] | null>(null)
 	const [albumBox, setAlbumBox] = useState({ width: 0, height: 0, borderRadius: 0 })
 	const albumGeometry = useAlbumGeometry()
 
 	// Audio-reactive visual layer
-	const { glowAnimatedStyle, scaleAnimatedStyle } = useAudioReactivity(
-		theme.widgets?.audioReactivity
-	)
+	const reactivity = theme.widgets.audioReactivity
+	const { glowAnimatedStyle, scaleAnimatedStyle, wobbleAnimatedStyle } = useAudioReactivity(reactivity)
+	const reacts = (target: typeof reactivity.target) => reactivity.enabled && reactivity.target === target
 
-	// Componentized Hardware Widget Affordances
-	const artworkWidget =
-		theme.widgets?.artworkDisplay ||
-		(theme.id === 'liquid-glass' || theme.id === 'frutiger-aero'
-			? 'glass-cylinder'
-			: theme.id === 'skeuomorphism' || theme.id === 'neomorphism'
-			? 'vinyl'
-			: 'floating-card')
+	const artworkWidget = theme.widgets.artworkDisplay
+	const volumeWidget = theme.widgets.volumeControl
+	const buttonWidget = theme.widgets.playButton
+	const albumTint = theme.look.backdrop.albumTint
 
-	const volumeWidget =
-		theme.widgets?.volumeControl ||
-		(theme.id === 'skeuomorphism' ? 'rotary-knob' : 'slider')
-
-	const buttonWidget =
-		theme.widgets?.playButton ||
-		(theme.id === 'neomorphism' || theme.id === 'skeuomorphism'
-			? 'neumorphic-convex'
-			: 'glossy-orb')
-
-	// Extract colors from album art for dynamic background (except neumorphism/skeuomorphism which require consistent chassis color)
 	useEffect(() => {
-		if (theme.id === 'neomorphism' || theme.id === 'skeuomorphism') {
-			setBgColors(theme.colors.backgroundGradient)
+		const artwork = currentTrack?.artwork
+		if (!albumTint || !artwork) {
+			setAlbumColors(null)
 			return
 		}
-		if (currentTrack?.artwork) {
-			extractImageColors(currentTrack.artwork).then((colors) => {
-				setBgColors([colors.primary, colors.secondary, colors.background])
-			})
-		} else {
-			setBgColors(theme.colors.backgroundGradient)
+		// a slow answer for a song that has been skipped must not repaint the screen
+		let stale = false
+		extractImageColors(artwork).then((colors) => {
+			if (!stale) setAlbumColors([colors.primary, colors.secondary, colors.background])
+		})
+		return () => {
+			stale = true
 		}
-	}, [currentTrack?.artwork, theme.colors.backgroundGradient, theme.id])
+	}, [currentTrack?.artwork, albumTint])
+
+	const bgColors = albumColors ?? theme.colors.backgroundGradient
 
 	const handlePlayPause = useCallback(() => {
 		haptic.medium()
@@ -132,9 +122,10 @@ export default function PlayerScreen() {
 		toggleShuffle()
 	}, [toggleShuffle, haptic])
 
-	const repeatIconName =
-		repeatMode === 'one' ? 'repeat' : 'repeat' as const
 	const repeatOpacity = repeatMode === 'off' ? 0.4 : 1.0
+	const playSize = theme.look.buttons.playSize
+	// five buttons must fit across the screen even with a large play button
+	const sideSize = playSize > 84 ? 50 : 56
 
 	return (
 		<LinearGradient
@@ -143,38 +134,34 @@ export default function PlayerScreen() {
 			end={{ x: 0.5, y: 1 }}
 			style={styles.container}
 		>
-			{theme.id === 'frutiger-aero' && <BackgroundParticles />}
+			{/* liquid glass themes draw their own wallpaper below */}
+			{!theme.liquidGlass && <ThemeBackdrop strength={albumColors ? 0.6 : 0.75} />}
+			{/* keeps text readable when a cover is very bright or very dark */}
+			{!theme.liquidGlass && albumColors && (
+				<LinearGradient
+					colors={[
+						'transparent',
+						withAlpha(theme.colors.backgroundGradient[theme.colors.backgroundGradient.length - 1], 0.6),
+					]}
+					locations={[0.4, 1]}
+					style={StyleSheet.absoluteFill}
+					pointerEvents="none"
+				/>
+			)}
 			{/* On liquid glass themes the wallpaper takes its colours from the album art */}
-			<LiquidBackdrop
-				variant="player"
-				// wait for extracted colours; until then bgColors is just the theme gradient
-				palette={currentTrack?.artwork && bgColors !== theme.colors.backgroundGradient ? bgColors : undefined}
-			>
+			<LiquidBackdrop variant="player" palette={albumColors ?? undefined}>
 				<SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
 					{/* Header with close button */}
 					<View style={styles.header}>
-						<TouchableOpacity
-							onPress={() => router.back()}
-							style={[
-								styles.closeButton,
-								{ backgroundColor: theme.colors.controlBackground },
-							]}
-						>
+						<TouchableOpacity onPress={() => router.back()} style={skin.control(36)} accessibilityLabel="Close">
 							<Ionicons name="chevron-down" size={20} color={theme.colors.controlIcon} />
 						</TouchableOpacity>
 						<Text
 							style={[
 								styles.headerTitle,
-								theme.id === 'frutiger-aero' ? {
-									color: 'rgba(200,230,255,0.9)',
-									fontFamily: 'Orbitron_600SemiBold',
-									fontSize: 11,
-									letterSpacing: 2,
-									textShadowColor: 'rgba(0,0,0,0.5)',
-									textShadowOffset: { width: 0, height: 1 },
-									textShadowRadius: 2,
-								} : {
-									color: theme.colors.textPrimary,
+								skin.headingMuted,
+								{
+									fontFamily: skin.tab.label.fontFamily,
 									fontSize: theme.typography.captionSize,
 									fontWeight: theme.typography.captionWeight,
 								},
@@ -182,13 +169,30 @@ export default function PlayerScreen() {
 						>
 							NOW PLAYING
 						</Text>
-						<View style={styles.closeButton} />
+						<View style={styles.headerSpacer} />
 					</View>
 
 					{/* Player Content */}
 					<View style={styles.content}>
 						{/* Relative Anchor Parent for Album Box */}
 						<View style={styles.albumStageContainer}>
+							{/* Halo that breathes with the music */}
+							{reacts('glow') && albumBox.width > 0 && (
+								<Animated.View
+									pointerEvents="none"
+									style={[
+										styles.halo,
+										{
+											width: artworkWidget === 'glass-cylinder' ? 190 * theme.look.carousel.cardScale : albumBox.width,
+											height: artworkWidget === 'glass-cylinder' ? 250 * theme.look.carousel.cardScale : albumBox.height,
+											borderRadius: theme.metrics.borderRadiusLarge,
+											boxShadow: `0px 0px 44px 10px ${withAlpha(theme.colors.accentPrimary, 0.6)}`,
+										},
+										glowAnimatedStyle,
+									]}
+								/>
+							)}
+
 							{/* 1. Absolute Visualizer Layer — Sits BEHIND the Album Art */}
 							{albumBox.width > 0 && artworkWidget !== 'glass-cylinder' && (
 								<AlbumBeatVisualizer
@@ -202,7 +206,7 @@ export default function PlayerScreen() {
 							)}
 
 							{/* 2. Measured Album Art Element — Sits in FRONT of the Visualizer */}
-							<View
+							<Animated.View
 								onLayout={(e) => {
 									const { width, height } = e.nativeEvent.layout
 									if (width > 0 && height > 0) {
@@ -226,60 +230,55 @@ export default function PlayerScreen() {
 										})
 									}
 								}}
-								style={styles.albumElementBox}
+								style={[
+									styles.albumElementBox,
+									reacts('scale') && scaleAnimatedStyle,
+									reacts('wobble') && artworkWidget !== 'glass-cylinder' && wobbleAnimatedStyle,
+								]}
 							>
 								{artworkWidget === 'glass-cylinder' ? (
 									<GlassCylinderCarousel
 										queue={queue}
 										currentTrack={currentTrack}
 										onSelectTrack={playTrack}
-										themeId={theme.id}
 										artworkColor={bgColors[0]}
 									/>
 								) : artworkWidget === 'vinyl' ? (
 									<VinylAlbumArt
 										artwork={currentTrack?.artwork}
 										isPlaying={isPlaying}
-										themeId={theme.id}
+										soft={theme.look.material === 'soft'}
 										accentColor={theme.colors.accentPrimary}
 									/>
 								) : (
-									<Animated.View
-										style={
-											theme.widgets?.audioReactivity?.target === 'scale'
-												? scaleAnimatedStyle
-												: undefined
-										}
-									>
-										<GlassCard style={styles.albumCard} intensity="heavy">
-											{currentTrack?.artwork ? (
-												<Image
-													source={{ uri: currentTrack.artwork }}
-													style={[
-														styles.albumArt,
-														{ borderRadius: theme.metrics.borderRadiusMedium },
-													]}
-													contentFit="cover"
-													transition={300}
-												/>
-											) : (
-												<LinearGradient
-													colors={theme.colors.accentGradient as [string, string, ...string[]]}
-													start={{ x: 0, y: 0 }}
-													end={{ x: 1, y: 1 }}
-													style={[
-														styles.albumArt,
-														styles.albumPlaceholder,
-														{ borderRadius: theme.metrics.borderRadiusMedium },
-													]}
-												>
-													<Ionicons name="musical-notes" size={80} color="rgba(255,255,255,0.8)" />
-												</LinearGradient>
-											)}
-										</GlassCard>
-									</Animated.View>
+									<GlassCard style={styles.albumCard} intensity="heavy">
+										{currentTrack?.artwork ? (
+											<Image
+												source={{ uri: currentTrack.artwork }}
+												style={[
+													styles.albumArt,
+													{ borderRadius: theme.metrics.borderRadiusMedium },
+												]}
+												contentFit="cover"
+												transition={300}
+											/>
+										) : (
+											<LinearGradient
+												colors={theme.colors.accentGradient as [string, string, ...string[]]}
+												start={{ x: 0, y: 0 }}
+												end={{ x: 1, y: 1 }}
+												style={[
+													styles.albumArt,
+													styles.albumPlaceholder,
+													{ borderRadius: theme.metrics.borderRadiusMedium },
+												]}
+											>
+												<Ionicons name="musical-notes" size={80} color="rgba(255,255,255,0.8)" />
+											</LinearGradient>
+										)}
+									</GlassCard>
 								)}
-							</View>
+							</Animated.View>
 						</View>
 
 						{/* Song info and controls share one refracting pane on liquid glass themes */}
@@ -289,19 +288,8 @@ export default function PlayerScreen() {
 								<Text
 									style={[
 										styles.songTitle,
-										theme.id === 'frutiger-aero' ? {
-											color: 'rgba(255,255,255,1)',
-											fontSize: 26,
-											fontFamily: 'Rajdhani_700Bold',
-											textTransform: 'lowercase',
-											textShadowColor: 'rgba(0,0,0,0.7)',
-											textShadowOffset: { width: 0, height: 2 },
-											textShadowRadius: 4,
-										} : {
-											color: theme.colors.textPrimary,
-											fontSize: 22,
-											fontWeight: '800',
-										},
+										skin.heading,
+										{ fontSize: theme.typography.titleSize + 4, fontWeight: theme.typography.titleWeight },
 									]}
 									numberOfLines={2}
 								>
@@ -310,18 +298,8 @@ export default function PlayerScreen() {
 								<Text
 									style={[
 										styles.songArtist,
-										theme.id === 'frutiger-aero' ? {
-											color: 'rgba(200,230,255,0.9)',
-											fontSize: 16,
-											fontFamily: 'Rajdhani_600SemiBold',
-											textTransform: 'lowercase',
-											textShadowColor: 'rgba(0,0,0,0.6)',
-											textShadowOffset: { width: 0, height: 1 },
-											textShadowRadius: 3,
-										} : {
-											color: theme.colors.textSecondary,
-											fontSize: theme.typography.bodySize,
-										},
+										skin.headingMuted,
+										{ fontSize: theme.typography.bodySize + 1 },
 									]}
 									numberOfLines={1}
 								>
@@ -340,124 +318,84 @@ export default function PlayerScreen() {
 								<TouchableOpacity
 									onPress={handleShuffle}
 									style={styles.secondaryControl}
+									accessibilityLabel="Shuffle"
 								>
 									<Ionicons
 										name="shuffle"
 										size={22}
-										color={theme.colors.controlIcon}
+										color={shuffleEnabled ? theme.colors.accentPrimary : theme.colors.controlIcon}
 										style={{ opacity: shuffleEnabled ? 1 : 0.4 }}
 									/>
 								</TouchableOpacity>
 
 								{/* Previous */}
-								{theme.id === 'neomorphism' ? (
-									<TouchableOpacity onPress={handlePrevious}>
-										<NeumorphicSurface borderRadius={28} elevation={4} style={styles.controlButton}>
-											<Ionicons name="play-skip-back" size={24} color={theme.colors.controlIcon} />
-										</NeumorphicSurface>
-									</TouchableOpacity>
-								) : (
-									<TouchableOpacity
-										onPress={handlePrevious}
-										style={[
-											styles.controlButton,
-											{
-												backgroundColor: theme.colors.controlBackground,
-												borderRadius: 28,
-												borderWidth: theme.id === 'skeuomorphism' ? 1.5 : 0,
-												borderColor: 'rgba(255, 255, 255, 0.12)',
-											},
-										]}
-									>
-										<Ionicons name="play-skip-back" size={28} color={theme.colors.controlIcon} />
-									</TouchableOpacity>
-								)}
+								<TouchableOpacity
+									onPress={handlePrevious}
+									style={skin.control(sideSize)}
+									accessibilityLabel="Previous song"
+								>
+									<Ionicons name="play-skip-back" size={26} color={theme.colors.controlIcon} />
+								</TouchableOpacity>
 
 								{/* Play / Pause */}
 								{buttonWidget === 'neumorphic-convex' ? (
-									<NeumorphicPlayButton
-										isPlaying={isPlaying}
-										onPress={handlePlayPause}
-										accentColor={theme.colors.accentPrimary}
-										themeId={theme.id}
-										size={76}
-									/>
+									<NeumorphicPlayButton isPlaying={isPlaying} onPress={handlePlayPause} size={playSize} />
 								) : (
 									<TouchableOpacity
 										onPress={handlePlayPause}
-										style={[
-											styles.playButton,
-											theme.id === 'frutiger-aero' ? {
-												shadowColor: isPlaying ? 'rgba(255,50,50,0.6)' : 'rgba(0,255,100,0.5)',
-												shadowOffset: { width: 0, height: 4 },
-												shadowOpacity: 1,
-												shadowRadius: 10,
-												elevation: 6,
-											} : {
-												shadowColor: theme.metrics.shadowAccent.color,
-												shadowOffset: theme.metrics.shadowAccent.offset,
-												shadowOpacity: theme.metrics.shadowAccent.opacity,
-												shadowRadius: theme.metrics.shadowAccent.radius,
-												elevation: theme.metrics.shadowAccent.elevation,
-											},
-										]}
+										accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+										style={{
+											width: playSize,
+											height: playSize,
+											borderRadius: skin.play.radius(playSize),
+											boxShadow: skin.play.shadow,
+										}}
 									>
 										<LinearGradient
-											colors={
-												theme.id === 'frutiger-aero'
-													? isPlaying
-														? ['rgba(255,100,100,0.9)', 'rgba(200,30,30,0.95)']
-														: ['rgba(100,255,150,0.9)', 'rgba(20,200,80,0.95)']
-													: (theme.colors.accentGradient as [string, string, ...string[]])
-											}
+											colors={skin.play.gradient(isPlaying) as [string, string, ...string[]]}
 											start={{ x: 0, y: 0 }}
 											end={{ x: 1, y: 1 }}
 											style={[
 												styles.playButtonGradient,
-												(theme.id === 'frutiger-aero' || buttonWidget === 'tactile-toggle') && {
-													borderWidth: 1.5,
-													borderColor: 'rgba(255,255,255,0.7)',
-												}
+												{ borderRadius: skin.play.radius(playSize) },
+												skin.play.ring,
 											]}
 										>
-											<Ionicons name={isPlaying ? 'pause' : 'play'} size={36} color={theme.colors.textOnAccent} />
+											{/* the gloss on a gel button */}
+											{theme.look.material === 'gloss' && (
+												<LinearGradient
+													colors={['rgba(255,255,255,0.65)', 'rgba(255,255,255,0)']}
+													style={[styles.gel, { borderRadius: skin.play.radius(playSize) }]}
+												/>
+											)}
+											<Ionicons
+												name={isPlaying ? 'pause' : 'play'}
+												size={Math.round(playSize * 0.48)}
+												color={skin.play.icon}
+											/>
 										</LinearGradient>
 									</TouchableOpacity>
 								)}
 
 								{/* Next */}
-								{theme.id === 'neomorphism' ? (
-									<TouchableOpacity onPress={handleNext}>
-										<NeumorphicSurface borderRadius={28} elevation={4} style={styles.controlButton}>
-											<Ionicons name="play-skip-forward" size={24} color={theme.colors.controlIcon} />
-										</NeumorphicSurface>
-									</TouchableOpacity>
-								) : (
-									<TouchableOpacity
-										onPress={handleNext}
-										style={[
-											styles.controlButton,
-											{
-												backgroundColor: theme.colors.controlBackground,
-												borderRadius: 28,
-												borderWidth: theme.id === 'skeuomorphism' ? 1.5 : 0,
-												borderColor: 'rgba(255, 255, 255, 0.12)',
-											},
-										]}
-									>
-										<Ionicons name="play-skip-forward" size={28} color={theme.colors.controlIcon} />
-									</TouchableOpacity>
-								)}
+								<TouchableOpacity
+									onPress={handleNext}
+									style={skin.control(sideSize)}
+									accessibilityLabel="Next song"
+								>
+									<Ionicons name="play-skip-forward" size={26} color={theme.colors.controlIcon} />
+								</TouchableOpacity>
 
 								{/* Repeat */}
 								<TouchableOpacity
 									onPress={handleRepeat}
 									style={styles.secondaryControl}
+									accessibilityLabel={`Repeat ${repeatMode}`}
 								>
 									<Ionicons
-										name={repeatIconName}
+										name="repeat"
 										size={22}
-										color={theme.colors.controlIcon}
+										color={repeatMode === 'off' ? theme.colors.controlIcon : theme.colors.accentPrimary}
 										style={{ opacity: repeatOpacity }}
 									/>
 
@@ -477,21 +415,22 @@ export default function PlayerScreen() {
 								{volumeWidget === 'steampunk-cog' ? (
 									<SteampunkCogVolume
 										accentColor={theme.colors.accentPrimary}
-										themeId={theme.id}
-										audioReactive={theme.widgets?.audioReactivity}
+										audioReactive={reactivity}
 									/>
 								) : volumeWidget === 'rotary-knob' ? (
-									<RotaryVolumeKnob
-										accentColor={theme.colors.accentPrimary}
-										themeId={theme.id}
-									/>
+									<RotaryVolumeKnob accentColor={theme.colors.accentPrimary} />
 								) : (
-									<VolumeSlider />
+									<VolumeSlider minimal={volumeWidget === 'minimal-pill'} />
 								)}
 							</View>
 						</MaybeLiquidGlass>
 					</View>
 				</SafeAreaView>
+				{reacts('side-pulse') && (
+					<View style={StyleSheet.absoluteFill} pointerEvents="none">
+						<SideBeatPulse overrideConfig={{ enabled: true, type: 'side-flanks', colorMode: 'theme-accent' }} />
+					</View>
+				)}
 			</LiquidBackdrop>
 		</LinearGradient>
 	)
@@ -511,15 +450,9 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 20,
 		paddingVertical: 8,
 	},
-	closeButton: {
+	headerSpacer: {
 		width: 36,
 		height: 36,
-		borderRadius: 18,
-		justifyContent: 'center',
-		alignItems: 'center',
-	},
-	closeIcon: {
-		fontSize: 16,
 	},
 	headerTitle: {
 		letterSpacing: 2,
@@ -537,6 +470,9 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		position: 'relative',
 		overflow: 'visible',
+	},
+	halo: {
+		position: 'absolute',
 	},
 	albumElementBox: {
 		alignItems: 'center',
@@ -559,9 +495,6 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		alignItems: 'center',
 	},
-	albumPlaceholderEmoji: {
-		fontSize: 80,
-	},
 	songInfo: {
 		alignItems: 'center',
 		gap: 4,
@@ -569,7 +502,6 @@ const styles = StyleSheet.create({
 	},
 	songTitle: {
 		textAlign: 'center',
-		letterSpacing: -0.3,
 	},
 	songArtist: {
 		textAlign: 'center',
@@ -596,33 +528,19 @@ const styles = StyleSheet.create({
 		padding: 8,
 		position: 'relative',
 	},
-	secondaryIcon: {
-		fontSize: 20,
-	},
-	controlButton: {
-		width: 56,
-		height: 56,
-		justifyContent: 'center',
-		alignItems: 'center',
-	},
-	controlIcon: {
-		fontSize: 24,
-	},
-	playButton: {
-		width: 72,
-		height: 72,
-		borderRadius: 36,
-	},
 	playButtonGradient: {
 		width: '100%',
 		height: '100%',
-		borderRadius: 36,
 		justifyContent: 'center',
 		alignItems: 'center',
 		overflow: 'hidden',
 	},
-	playIcon: {
-		fontSize: 32,
+	gel: {
+		position: 'absolute',
+		top: 3,
+		left: 8,
+		right: 8,
+		height: '44%',
 	},
 	repeatOneDot: {
 		position: 'absolute',

@@ -48,7 +48,7 @@ export function PlaylistModal({ visible, onClose, song }: PlaylistModalProps) {
 					style={styles.card}
 					refract={false}
 					intensity="heavy"
-					variant={theme.id === 'frutiger-aero' ? 'dark' : 'default'}
+					variant={theme.look.material === 'gloss' ? 'dark' : 'default'}
 				>
 					<View style={styles.header}>
 						<Text style={[styles.title, { color: theme.colors.textPrimary }]}>

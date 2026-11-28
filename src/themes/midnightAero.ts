@@ -17,6 +17,16 @@ export const midnightAero: ThemeStyle = {
 	useBlur: true,
 	useInnerShadows: false,
 	useTextures: false,
+	look: {
+		material: 'neon',
+		backdrop: { scene: 'aurora', intensity: 0.85, motion: true, albumTint: true },
+		surface: { sheen: 0.35, glow: 0.55 },
+		slider: { thickness: 6, thumbSize: 18, thumb: 'jewel' },
+		buttons: { shape: 'circle', playSize: 76 },
+		heading: { casing: 'none', spacing: 0.3 },
+		tabBar: { indicator: 'glow' },
+		carousel: { cardScale: 1, spread: 38, neighbors: 'on-drag', cardOpacity: 0.85 },
+	},
 	colors: {
 		// Background — deep navy to purple
 		backgroundGradient: ['#0A0E27', '#1A1A3E', '#0F1B3D'],
@@ -31,7 +41,7 @@ export const midnightAero: ThemeStyle = {
 		// Text
 		textPrimary: '#E8ECFF',
 		textSecondary: '#9BA3C7',
-		textMuted: '#5A6190',
+		textMuted: '#7C85BA',
 		textOnAccent: '#0A0E27',
 
 		// Accent — neon green (punchy against dark bg)
@@ -51,12 +61,17 @@ export const midnightAero: ThemeStyle = {
 		// Tab Bar
 		tabBarBackground: 'rgba(15, 18, 45, 0.9)',
 		tabBarActive: '#00FF88',
-		tabBarInactive: '#5A6190',
+		tabBarInactive: '#7C85BA',
 
 		// Misc
 		shadowColor: 'rgba(0, 0, 0, 0.4)',
 		divider: 'rgba(255, 255, 255, 0.05)',
 		overlay: 'rgba(0, 0, 0, 0.5)',
+
+		// Scenery and headings
+		sceneColors: ['#00FF88', '#19C3FF', '#7A5CFF', '#E8ECFF'],
+		headingColor: '#E8ECFF',
+		headingShadow: 'rgba(0, 255, 136, 0.35)',
 	},
 	metrics: {
 		borderRadiusLarge: 30,
@@ -94,11 +109,22 @@ export const midnightAero: ThemeStyle = {
 		},
 	},
 	typography: {
-		titleSize: 18,
+		fontFamily: 'Rajdhani_600SemiBold',
+		titleSize: 20,
 		titleWeight: '700',
 		bodySize: 14,
 		bodyWeight: '400',
 		captionSize: 12,
 		captionWeight: '500',
+	},
+	widgets: {
+		volumeControl: 'slider',
+		artworkDisplay: 'floating-card',
+		playButton: 'glossy-orb',
+		audioReactivity: {
+			enabled: true,
+			intensity: 'dynamic',
+			target: 'glow',
+		},
 	},
 }

@@ -17,6 +17,16 @@ export const neomorphism: ThemeStyle = {
 	useBlur: false, // Neomorphism doesn't use glass blur
 	useInnerShadows: true, // Key characteristic
 	useTextures: false,
+	look: {
+		material: 'soft',
+		backdrop: { scene: 'soft', intensity: 0.7, motion: false, albumTint: false },
+		surface: { sheen: 0.2, glow: 0 },
+		slider: { thickness: 8, thumbSize: 20, thumb: 'ring' },
+		buttons: { shape: 'circle', playSize: 76 },
+		heading: { casing: 'none', spacing: 0 },
+		tabBar: { indicator: 'inset' },
+		carousel: { cardScale: 1, spread: 40, neighbors: 'on-drag', cardOpacity: 0.98 },
+	},
 	colors: {
 		// Background — soft cool gray-blue base (elements are extruded FROM this canvas)
 		backgroundGradient: ['#E6E9F2', '#E6E9F2', '#E6E9F2'],
@@ -31,7 +41,7 @@ export const neomorphism: ThemeStyle = {
 		// Text (WCAG AA compliant against #E6E9F2)
 		textPrimary: '#1E2432',
 		textSecondary: '#4A5568',
-		textMuted: '#8A94A6',
+		textMuted: '#667085',
 		textOnAccent: '#FFFFFF',
 
 		// Accent — warm coral for playback and tactile highlights
@@ -57,6 +67,11 @@ export const neomorphism: ThemeStyle = {
 		shadowColor: '#9AA7BD',
 		divider: 'rgba(154, 167, 189, 0.25)',
 		overlay: 'rgba(30, 36, 50, 0.35)',
+
+		// Scenery and headings
+		sceneColors: ['#FFFFFF', '#C3CCDE', '#FFB8BB', '#B9C8FF'],
+		headingColor: '#1E2432',
+		headingShadow: 'rgba(255, 255, 255, 0.9)',
 	},
 	metrics: {
 		borderRadiusLarge: 25,

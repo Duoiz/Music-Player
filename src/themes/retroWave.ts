@@ -17,6 +17,16 @@ export const retroWave: ThemeStyle = {
 	useBlur: true,
 	useInnerShadows: false,
 	useTextures: false,
+	look: {
+		material: 'neon',
+		backdrop: { scene: 'synthwave', intensity: 0.68, motion: true, albumTint: false },
+		surface: { sheen: 0.3, glow: 0.8 },
+		slider: { thickness: 6, thumbSize: 16, thumb: 'dot' },
+		buttons: { shape: 'squircle', playSize: 76 },
+		heading: { casing: 'uppercase', spacing: 1.5 },
+		tabBar: { indicator: 'line' },
+		carousel: { cardScale: 1, spread: 40, neighbors: 'always', cardOpacity: 0.85 },
+	},
 	colors: {
 		// Background — deep purple to dark
 		backgroundGradient: ['#1A0A2E', '#2D1B69', '#16213E'],
@@ -31,7 +41,7 @@ export const retroWave: ThemeStyle = {
 		// Text
 		textPrimary: '#F0E6FF',
 		textSecondary: '#B794D6',
-		textMuted: '#6B4C8A',
+		textMuted: '#A07FC4',
 		textOnAccent: '#1A0A2E',
 
 		// Accent — hot pink to cyan
@@ -51,12 +61,17 @@ export const retroWave: ThemeStyle = {
 		// Tab Bar
 		tabBarBackground: 'rgba(26, 10, 46, 0.95)',
 		tabBarActive: '#FF006E',
-		tabBarInactive: '#6B4C8A',
+		tabBarInactive: '#A07FC4',
 
 		// Misc
 		shadowColor: 'rgba(0, 0, 0, 0.5)',
 		divider: 'rgba(255, 255, 255, 0.05)',
 		overlay: 'rgba(0, 0, 0, 0.5)',
+
+		// Scenery and headings
+		sceneColors: ['#FFD319', '#FF2975', '#8C1EFF', '#00D4FF'],
+		headingColor: '#FFE9F6',
+		headingShadow: 'rgba(255, 0, 110, 0.9)',
 	},
 	metrics: {
 		borderRadiusLarge: 24,
@@ -94,11 +109,25 @@ export const retroWave: ThemeStyle = {
 		},
 	},
 	typography: {
+		fontFamily: 'Orbitron_600SemiBold',
 		titleSize: 18,
 		titleWeight: '800',
+		textShadowColor: 'rgba(255, 0, 110, 0.45)',
+		textShadowOffset: { width: 0, height: 0 },
+		textShadowRadius: 6,
 		bodySize: 14,
 		bodyWeight: '500',
 		captionSize: 12,
 		captionWeight: '600',
+	},
+	widgets: {
+		volumeControl: 'slider',
+		artworkDisplay: 'floating-card',
+		playButton: 'glossy-orb',
+		audioReactivity: {
+			enabled: true,
+			intensity: 'dynamic',
+			target: 'side-pulse',
+		},
 	},
 }

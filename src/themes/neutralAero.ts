@@ -16,6 +16,16 @@ export const neutralAero: ThemeStyle = {
 	useBlur: true,
 	useInnerShadows: false,
 	useTextures: false,
+	look: {
+		material: 'frost',
+		backdrop: { scene: 'silk', intensity: 0.7, motion: false, albumTint: true },
+		surface: { sheen: 0.6, glow: 0 },
+		slider: { thickness: 6, thumbSize: 18, thumb: 'ring' },
+		buttons: { shape: 'circle', playSize: 74 },
+		heading: { casing: 'none', spacing: 0 },
+		tabBar: { indicator: 'pill' },
+		carousel: { cardScale: 1, spread: 38, neighbors: 'on-drag', cardOpacity: 0.88 },
+	},
 	colors: {
 		// Background (Light silver gradient)
 		backgroundGradient: ['#f8f9fa', '#e9ecef', '#dee2e6', '#ced4da'],
@@ -30,7 +40,7 @@ export const neutralAero: ThemeStyle = {
 		// Text
 		textPrimary: 'rgba(52, 58, 64, 0.95)',
 		textSecondary: 'rgba(73, 80, 87, 0.75)',
-		textMuted: 'rgba(108, 117, 125, 0.6)',
+		textMuted: 'rgba(73, 80, 87, 0.85)',
 		textOnAccent: 'rgba(255, 255, 255, 0.95)',
 
 		// Accent
@@ -50,7 +60,7 @@ export const neutralAero: ThemeStyle = {
 		// Tab Bar
 		tabBarBackground: 'rgba(248, 249, 250, 0.85)',
 		tabBarActive: 'rgba(33, 37, 41, 0.95)',
-		tabBarInactive: 'rgba(134, 142, 150, 0.6)',
+		tabBarInactive: 'rgba(73, 80, 87, 0.7)',
 
 		// Misc
 		shadowColor: 'rgba(0, 0, 0, 0.1)',
@@ -64,6 +74,11 @@ export const neutralAero: ThemeStyle = {
 		waveformGradient: ['#adb5bd', '#6c757d'],
 		playButtonGradient: ['rgba(255, 255, 255, 0.95)', 'rgba(233, 236, 239, 0.9)'],
 		pauseButtonGradient: ['rgba(248, 249, 250, 0.95)', 'rgba(222, 226, 230, 0.9)'],
+
+		// Scenery and headings
+		sceneColors: ['#FFFFFF', '#C5CDD6', '#AEB7C2', '#E3E9F0'],
+		headingColor: '#262B31',
+		headingShadow: 'rgba(255, 255, 255, 0.9)',
 	},
 	metrics: {
 		borderRadiusLarge: 12,
@@ -108,5 +123,15 @@ export const neutralAero: ThemeStyle = {
 		bodyWeight: '600',
 		captionSize: 10,
 		captionWeight: '600',
+	},
+	widgets: {
+		volumeControl: 'slider',
+		artworkDisplay: 'floating-card',
+		playButton: 'glossy-orb',
+		audioReactivity: {
+			enabled: true,
+			intensity: 'subtle',
+			target: 'glow',
+		},
 	},
 }

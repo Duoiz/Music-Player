@@ -2,11 +2,11 @@ import React, { useState } from 'react'
 import { StyleSheet, Text, View, TouchableOpacity } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useTheme } from '../../src/components/ThemeProvider'
+import { useSkin, useTheme } from '../../src/components/ThemeProvider'
 import { GlassCard } from '../../src/components/GlassCard'
 import { EqualizerPanel } from '../../src/components/eq/EqualizerPanel'
 import { VisualizerStudio } from '../../src/components/VisualizerStudio'
-import { BackgroundParticles } from '../../src/components/BackgroundParticles'
+import { ThemeBackdrop } from '../../src/components/backdrop/ThemeBackdrop'
 import { usePlayerStore } from '../../src/stores/playerStore'
 import { useHapticFeedback } from '../../src/hooks/useHapticFeedback'
 
@@ -24,7 +24,7 @@ const SECTIONS: { id: Section; label: string }[] = [
  */
 export default function EqualizerScreen() {
 	const theme = useTheme()
-	const isFrutiger = theme.id === 'frutiger-aero'
+	const skin = useSkin()
 	const haptic = useHapticFeedback()
 	const hasTrack = usePlayerStore((s) => s.currentTrack !== null)
 	const [section, setSection] = useState<Section>('eq')
@@ -39,21 +39,11 @@ export default function EqualizerScreen() {
 			end={theme.colors.backgroundGradientEnd}
 			style={styles.container}
 		>
-			<BackgroundParticles />
+			<ThemeBackdrop />
 			<SafeAreaView style={styles.safeArea} edges={['top']}>
 				<View style={styles.header}>
 					<Text
-						style={[
-							styles.title,
-							{
-								color: isFrutiger ? '#FFFFFF' : theme.colors.textPrimary,
-								fontWeight: theme.typography.titleWeight,
-								fontFamily: theme.typography.fontFamily,
-								textShadowColor: isFrutiger ? 'rgba(0, 40, 90, 0.6)' : theme.typography.textShadowColor,
-								textShadowOffset: isFrutiger ? { width: 0, height: 1 } : theme.typography.textShadowOffset,
-								textShadowRadius: isFrutiger ? 3 : theme.typography.textShadowRadius,
-							},
-						]}
+						style={[styles.title, skin.heading, { fontWeight: theme.typography.titleWeight }]}
 					>
 						Equalizer
 					</Text>
@@ -75,7 +65,7 @@ export default function EqualizerScreen() {
 											styles.segmentText,
 											active
 												? { color: theme.colors.textOnAccent, fontWeight: '700' }
-												: { color: isFrutiger ? 'rgba(225, 245, 255, 0.95)' : theme.colors.textSecondary },
+												: skin.headingMuted,
 										]}
 									>
 										{s.label}
@@ -93,7 +83,7 @@ export default function EqualizerScreen() {
 							fill
 							style={styles.studioCard}
 							intensity="medium"
-							variant={isFrutiger ? 'dark' : 'default'}
+							variant={skin.insetVariant}
 						>
 							<EqualizerPanel />
 						</GlassCard>
@@ -104,7 +94,7 @@ export default function EqualizerScreen() {
 							fill
 							style={styles.studioCard}
 							intensity="medium"
-							variant={isFrutiger ? 'dark' : 'default'}
+							variant={skin.insetVariant}
 						>
 							<VisualizerStudio />
 						</GlassCard>

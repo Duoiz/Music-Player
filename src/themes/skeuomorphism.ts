@@ -17,6 +17,16 @@ export const skeuomorphism: ThemeStyle = {
 	useBlur: false,
 	useInnerShadows: false,
 	useTextures: true, // Key characteristic
+	look: {
+		material: 'metal',
+		backdrop: { scene: 'brushed', intensity: 0.75, motion: false, albumTint: false },
+		surface: { sheen: 0.3, glow: 0 },
+		slider: { thickness: 8, thumbSize: 20, thumb: 'ring' },
+		buttons: { shape: 'circle', playSize: 76 },
+		heading: { casing: 'uppercase', spacing: 1 },
+		tabBar: { indicator: 'inset' },
+		carousel: { cardScale: 1, spread: 40, neighbors: 'on-drag', cardOpacity: 0.96 },
+	},
 	colors: {
 		// Background — dark brushed metal chassis
 		backgroundGradient: ['#28282B', '#1A1A1D', '#121214'],
@@ -51,12 +61,17 @@ export const skeuomorphism: ThemeStyle = {
 		// Tab Bar — dark metallic console deck
 		tabBarBackground: '#161618',
 		tabBarActive: '#FF9F0A',
-		tabBarInactive: '#636366',
+		tabBarInactive: '#8E8E93',
 
 		// Deep cast shadows & physical borders
 		shadowColor: '#000000',
 		divider: 'rgba(255, 255, 255, 0.1)',
 		overlay: 'rgba(0, 0, 0, 0.65)',
+
+		// Scenery and headings
+		sceneColors: ['#FF9F0A', '#9A9AA2', '#4A4A50', '#FFD60A'],
+		headingColor: '#F5F5F7',
+		headingShadow: 'rgba(0, 0, 0, 0.9)',
 	},
 	metrics: {
 		borderRadiusLarge: 16, // Less rounded, more physical
@@ -94,7 +109,8 @@ export const skeuomorphism: ThemeStyle = {
 		},
 	},
 	typography: {
-		titleSize: 18,
+		fontFamily: 'sans-serif-condensed',
+		titleSize: 19,
 		titleWeight: '700',
 		bodySize: 14,
 		bodyWeight: '500',
