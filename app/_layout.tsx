@@ -125,6 +125,7 @@ export default function RootLayout() {
 								}}
 							/>
 							<Stack.Screen name="admin" options={{ animation: 'slide_from_right' }} />
+							<Stack.Screen name="canvas-test" options={{ animation: 'slide_from_right' }} />
 							<Stack.Screen
 								name="skin-creator"
 								options={{

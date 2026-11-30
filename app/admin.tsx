@@ -101,6 +101,7 @@ export default function AdminScreen() {
 							{API_BASE_URL.replace(/^https?:\/\//, '')}
 						</Text>
 					</View>
+					{headerButton('speedometer-outline', 'Renderer test', () => router.push('/canvas-test'))}
 					{headerButton('share-outline', 'Share log', share)}
 					{headerButton('trash-outline', 'Clear log', confirmClear)}
 				</View>
