@@ -35,7 +35,8 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
 
 type NumericKey = Exclude<keyof LayoutSettings, 'showTabLabels'>
 
-const RANGES: Record<NumericKey, [number, number]> = {
+/** Allowed ranges, shared with the Studio's sliders. */
+export const LAYOUT_RANGES: Record<NumericKey, [number, number]> = {
 	pillScale: [0.8, 1.5],
 	pillRoundness: [0, 1],
 	cornerScale: [0.4, 1.8],
@@ -47,10 +48,10 @@ const RANGES: Record<NumericKey, [number, number]> = {
 export function sanitizeLayout(input: unknown): LayoutSettings {
 	const src = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
 	const out: LayoutSettings = { ...DEFAULT_LAYOUT }
-	for (const key of Object.keys(RANGES) as NumericKey[]) {
+	for (const key of Object.keys(LAYOUT_RANGES) as NumericKey[]) {
 		const value = src[key]
 		if (typeof value === 'number' && Number.isFinite(value)) {
-			const [min, max] = RANGES[key]
+			const [min, max] = LAYOUT_RANGES[key]
 			out[key] = Math.min(max, Math.max(min, value))
 		}
 	}

@@ -7,19 +7,15 @@ import {
 	FlatList,
 	TouchableOpacity,
 	Alert,
-	Modal,
-	TextInput,
 } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { useSkin, useTheme } from '../../src/components/ThemeProvider'
 import { ThemeCard } from '../../src/components/ThemeCard'
-import { CustomizeSheet } from '../../src/components/CustomizeSheet'
 import { ThemeBackdrop } from '../../src/components/backdrop/ThemeBackdrop'
 import { useThemeStore } from '../../src/stores/themeStore'
 import { allThemes, freeThemes, premiumThemes } from '../../src/themes'
-import { importThemeFromJSON } from '../../src/utils/themeBuilder'
 import * as Haptics from 'expo-haptics'
 import type { ThemeStyle } from '../../src/types'
 
@@ -43,11 +39,6 @@ export default function ThemesScreen() {
 	const unlockPremium = useThemeStore((s) => s.unlockPremium)
 	const customThemes = useThemeStore((s) => s.customThemes)
 	const deleteCustomTheme = useThemeStore((s) => s.deleteCustomTheme)
-	const addCustomTheme = useThemeStore((s) => s.addCustomTheme)
-
-	const [importModalVisible, setImportModalVisible] = useState(false)
-	const [customizeVisible, setCustomizeVisible] = useState(false)
-	const [importJsonText, setImportJsonText] = useState('')
 
 	const [filter, setFilter] = useState<Filter>('all')
 
@@ -122,21 +113,6 @@ export default function ThemesScreen() {
 		},
 		[deleteCustomTheme]
 	)
-
-	const handleImportSkin = useCallback(async () => {
-		const parsed = importThemeFromJSON(importJsonText)
-		if (!parsed) {
-			Alert.alert('Invalid Skin Code', 'The provided JSON code is not a valid music player skin.')
-			return
-		}
-
-		await addCustomTheme(parsed)
-		setTheme(parsed.id)
-		setImportModalVisible(false)
-		setImportJsonText('')
-		Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-		Alert.alert('Skin Imported!', `"${parsed.name}" has been added and applied.`)
-	}, [importJsonText, addCustomTheme, setTheme])
 
 	const customIds = useMemo(() => new Set(customThemes.map((t) => t.id)), [customThemes])
 
@@ -288,31 +264,14 @@ export default function ThemesScreen() {
 						>
 							Themes
 						</Text>
-						<View style={styles.headerActions}>
-							<TouchableOpacity
-								onPress={() => setCustomizeVisible(true)}
-								style={[styles.headerBtn, { borderColor: accent }]}
-								accessibilityLabel="Customize layout and vibes"
-							>
-								<Ionicons name="options-outline" size={16} color={accent} />
-							</TouchableOpacity>
-							<TouchableOpacity
-								onPress={() => setImportModalVisible(true)}
-								style={[styles.headerBtn, { borderColor: accent }]}
-								accessibilityLabel="Import skin code"
-							>
-								<Ionicons name="download-outline" size={16} color={accent} />
-								<Text style={[styles.headerBtnText, { color: accent }]}>Import</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								onPress={() => router.push('/skin-creator')}
-								style={[styles.headerBtn, { backgroundColor: accent, borderColor: accent }]}
-								accessibilityLabel="Open Skin Studio"
-							>
-								<Ionicons name="sparkles" size={16} color={theme.colors.textOnAccent} />
-								<Text style={[styles.headerBtnText, { color: theme.colors.textOnAccent }]}>Studio</Text>
-							</TouchableOpacity>
-						</View>
+						<TouchableOpacity
+							onPress={() => router.push('/skin-creator')}
+							style={[styles.headerBtn, { backgroundColor: accent, borderColor: accent }]}
+							accessibilityLabel="Open Skin Studio to customize, import or share"
+						>
+							<Ionicons name="sparkles" size={16} color={theme.colors.textOnAccent} />
+							<Text style={[styles.headerBtnText, { color: theme.colors.textOnAccent }]}>Skin Studio</Text>
+						</TouchableOpacity>
 					</View>
 
 					<View style={styles.filterRow}>
@@ -363,46 +322,6 @@ export default function ThemesScreen() {
 					showsVerticalScrollIndicator={false}
 				/>
 			</SafeAreaView>
-
-			<CustomizeSheet visible={customizeVisible} onClose={() => setCustomizeVisible(false)} />
-
-			{/* Import Skin Modal */}
-			<Modal
-				visible={importModalVisible}
-				animationType="slide"
-				transparent={true}
-				onRequestClose={() => setImportModalVisible(false)}
-			>
-				<View style={styles.modalOverlay}>
-					<View style={styles.modalContent}>
-						<View style={styles.modalHeader}>
-							<Text style={styles.modalTitle}>Import Skin</Text>
-							<TouchableOpacity onPress={() => setImportModalVisible(false)}>
-								<Ionicons name="close" size={22} color="#FFFFFF" />
-							</TouchableOpacity>
-						</View>
-						<Text style={styles.modalSubtitle}>
-							Paste the skin JSON code exported from another device or tester:
-						</Text>
-						<TextInput
-							style={styles.modalInput}
-							value={importJsonText}
-							onChangeText={setImportJsonText}
-							placeholder="Paste JSON configuration here..."
-							placeholderTextColor="#64748b"
-							multiline
-						/>
-						<View style={styles.modalActionRow}>
-							<TouchableOpacity onPress={() => setImportModalVisible(false)} style={styles.modalCancelBtn}>
-								<Text style={styles.modalCancelText}>Cancel</Text>
-							</TouchableOpacity>
-							<TouchableOpacity onPress={handleImportSkin} style={styles.modalConfirmBtn}>
-								<Text style={styles.modalConfirmText}>Import & Apply</Text>
-							</TouchableOpacity>
-						</View>
-					</View>
-				</View>
-			</Modal>
 		</LinearGradient>
 	)
 }
@@ -414,7 +333,6 @@ const styles = StyleSheet.create({
 	header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 10 },
 	titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
 	title: { fontSize: 26, letterSpacing: -0.5 },
-	headerActions: { flexDirection: 'row', gap: 8 },
 	headerBtn: {
 		flexDirection: 'row',
 		alignItems: 'center',
@@ -488,76 +406,4 @@ const styles = StyleSheet.create({
 	featuredBtnActive: { backgroundColor: '#F5D061', borderColor: '#F5D061' },
 	featuredBtnText: { color: '#F5D061', fontSize: 12, fontWeight: '700' },
 	featuredBtnTextActive: { color: '#1A120B' },
-
-	modalOverlay: {
-		flex: 1,
-		backgroundColor: 'rgba(0, 0, 0, 0.8)',
-		justifyContent: 'center',
-		alignItems: 'center',
-		padding: 20,
-	},
-	modalContent: {
-		width: '100%',
-		backgroundColor: '#111827',
-		borderRadius: 20,
-		padding: 20,
-		borderWidth: 1,
-		borderColor: 'rgba(255, 255, 255, 0.15)',
-		gap: 12,
-	},
-	modalHeader: {
-		flexDirection: 'row',
-		justifyContent: 'space-between',
-		alignItems: 'center',
-	},
-	modalTitle: {
-		fontSize: 18,
-		fontWeight: '700',
-		color: '#FFFFFF',
-	},
-	modalSubtitle: {
-		fontSize: 12,
-		color: '#94a3b8',
-		lineHeight: 18,
-	},
-	modalInput: {
-		backgroundColor: 'rgba(0, 0, 0, 0.5)',
-		borderRadius: 10,
-		borderWidth: 1,
-		borderColor: 'rgba(255, 255, 255, 0.1)',
-		padding: 12,
-		color: '#FFFFFF',
-		fontFamily: 'Courier',
-		fontSize: 11,
-		height: 140,
-		textAlignVertical: 'top',
-	},
-	modalActionRow: {
-		flexDirection: 'row',
-		justifyContent: 'flex-end',
-		gap: 10,
-		marginTop: 6,
-	},
-	modalCancelBtn: {
-		paddingHorizontal: 14,
-		paddingVertical: 10,
-		borderRadius: 10,
-		backgroundColor: 'rgba(255, 255, 255, 0.08)',
-	},
-	modalCancelText: {
-		color: '#94a3b8',
-		fontSize: 13,
-		fontWeight: '600',
-	},
-	modalConfirmBtn: {
-		paddingHorizontal: 16,
-		paddingVertical: 10,
-		borderRadius: 10,
-		backgroundColor: '#0284c7',
-	},
-	modalConfirmText: {
-		color: '#FFFFFF',
-		fontSize: 13,
-		fontWeight: '700',
-	},
 })

@@ -46,6 +46,8 @@ import {
 	ValueSlider,
 	choices,
 } from './controls'
+import { LayoutPage } from './LayoutPage'
+import { SharePage } from './SharePage'
 
 export const PAGES = [
 	{ id: 'start', label: 'Start', icon: 'sparkles-outline' },
@@ -55,6 +57,8 @@ export const PAGES = [
 	{ id: 'type', label: 'Text', icon: 'text-outline' },
 	{ id: 'controls', label: 'Controls', icon: 'options-outline' },
 	{ id: 'player', label: 'Player', icon: 'disc-outline' },
+	{ id: 'layout', label: 'Layout', icon: 'grid-outline' },
+	{ id: 'share', label: 'Share', icon: 'share-social-outline' },
 	{ id: 'about', label: 'About', icon: 'information-circle-outline' },
 ] as const
 
@@ -112,7 +116,7 @@ type PageProps = { draft: ResolvedTheme }
 
 const HUE_STRIP = Array.from({ length: 13 }, (_, i) => hsv(i * 30, 0.85, 1))
 
-function StartPage({ draft }: PageProps) {
+function StartPage({ draft, onOpenPage }: PageProps & { onOpenPage: (page: PageId) => void }) {
 	const { apply } = useDraft(draft)
 	const customThemes = useThemeStore((s) => s.customThemes)
 	const isUnlocked = useThemeStore((s) => s.isThemeUnlocked)
@@ -140,6 +144,11 @@ function StartPage({ draft }: PageProps) {
 
 	return (
 		<>
+			<Section title="Also in the Studio">
+				<Button label="Layout sizes" icon="grid-outline" onPress={() => onOpenPage('layout')} />
+				<Button label="Import, share and vibes" icon="share-social-outline" onPress={() => onOpenPage('share')} />
+			</Section>
+
 			<Section title="Start from" hint="Copies everything from a theme. Undo brings your version back.">
 				<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.starters}>
 					{starters.map((t) => (
@@ -485,7 +494,7 @@ function SurfacesPage({ draft }: PageProps) {
 				{metric('borderRadiusMedium', 'Button and cover corners')}
 				{metric('borderRadiusSmall', 'Small corners')}
 				{metric('cardPadding', 'Card padding')}
-				<Text style={styles.note}>Layout settings under Themes → Customize scale these further.</Text>
+				<Text style={styles.note}>The Layout page scales these further, for every theme.</Text>
 			</Section>
 
 			<Section title="Finish">
@@ -712,7 +721,7 @@ function ControlsPage({ draft }: PageProps) {
 					value={look.tabBar.indicator}
 					onChange={(v) => edit('indicator', (d) => void (d.look.tabBar.indicator = v))}
 				/>
-				<Text style={styles.note}>Icon size and tab labels are under Themes → Customize.</Text>
+				<Text style={styles.note}>Icon size and tab labels are on the Layout page.</Text>
 			</Section>
 		</>
 	)
@@ -894,10 +903,17 @@ function AboutPage({ draft, onDiscard }: PageProps & { onDiscard: () => void }) 
 	)
 }
 
-export function StudioPage({ page, draft, onDiscard }: { page: PageId; draft: ResolvedTheme; onDiscard: () => void }) {
+interface StudioPageProps {
+	page: PageId
+	draft: ResolvedTheme
+	onDiscard: () => void
+	onOpenPage: (page: PageId) => void
+}
+
+export function StudioPage({ page, draft, onDiscard, onOpenPage }: StudioPageProps) {
 	switch (page) {
 		case 'start':
-			return <StartPage draft={draft} />
+			return <StartPage draft={draft} onOpenPage={onOpenPage} />
 		case 'colors':
 			return <ColorsPage draft={draft} />
 		case 'scene':
@@ -910,6 +926,10 @@ export function StudioPage({ page, draft, onDiscard }: { page: PageId; draft: Re
 			return <ControlsPage draft={draft} />
 		case 'player':
 			return <PlayerPage draft={draft} />
+		case 'layout':
+			return <LayoutPage />
+		case 'share':
+			return <SharePage draft={draft} />
 		case 'about':
 			return <AboutPage draft={draft} onDiscard={onDiscard} />
 	}

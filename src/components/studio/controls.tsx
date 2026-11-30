@@ -178,15 +178,15 @@ export function TrackBar({
 interface ValueSliderProps {
 	label: string
 	value: number
-	/** which allowed range applies */
-	limit: LimitKey
+	/** which of the theme's allowed ranges applies, or an explicit one */
+	limit: LimitKey | readonly [number, number]
 	step: number
 	format?: (v: number) => string
 	onChange: (v: number) => void
 }
 
 export function ValueSlider({ label, value, limit, step, format, onChange }: ValueSliderProps) {
-	const [min, max] = LIMITS[limit]
+	const [min, max] = typeof limit === 'string' ? LIMITS[limit] : limit
 	const snap = (v: number) => {
 		const stepped = Math.round(v / step) * step
 		return Math.min(max, Math.max(min, Number(stepped.toFixed(4))))

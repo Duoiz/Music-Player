@@ -22,6 +22,8 @@ interface StudioStore {
 	lastAt: number
 
 	open: (theme: ThemeStyle, editingId: string | null) => void
+	/** Like open, but leaves unsaved work alone. Says whether it opened. */
+	openIfUnchanged: (theme: ThemeStyle, editingId: string | null) => boolean
 	/** Replaces the draft with `next(draft)` as one undoable step. */
 	apply: (key: string, next: (draft: ResolvedTheme) => ThemeStyle) => void
 	/** Changes parts of the draft; the result is validated. */
@@ -43,6 +45,12 @@ export const useStudioStore = create<StudioStore>()(
 			open: (theme, editingId) => {
 				const draft = cloneTheme(normalizeTheme(theme))
 				set({ ...empty, draft, editingId, opened: JSON.stringify(draft) })
+			},
+
+			openIfUnchanged: (theme, editingId) => {
+				if (draftHasChanges(get())) return false
+				get().open(theme, editingId)
+				return true
 			},
 
 			apply: (key, next) => {

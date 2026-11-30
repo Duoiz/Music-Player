@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Alert, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -9,15 +9,16 @@ import { useVibeStore } from '../src/stores/vibeStore'
 import { draftHasChanges, remixOf, useStudioStore } from '../src/stores/studioStore'
 import { allThemes } from '../src/themes'
 import { fixReadability, readabilityIssues } from '../src/utils/themeEditor'
-import { exportThemeToJSON } from '../src/utils/themeBuilder'
+import { planStudioStart } from '../src/utils/studioOpen'
 import { ColorPicker } from '../src/components/studio/ColorPicker'
 import { Button, PickerContext, STUDIO, type PickRequest } from '../src/components/studio/controls'
 import { PAGES, StudioPage, type PageId } from '../src/components/studio/sections'
 import { StudioPreview } from '../src/components/studio/StudioPreview'
 
 /**
- * Skin Studio: edits a complete copy of a theme, so nothing is lost between
- * opening and saving. The draft is kept if the screen is closed.
+ * Skin Studio, the one place for customization: it edits a complete copy of a
+ * theme, so nothing is lost between opening and saving, and it also holds the
+ * app's layout settings, vibes and share codes. The draft is kept on close.
  */
 export default function SkinCreatorScreen() {
 	const router = useRouter()
@@ -45,6 +46,7 @@ export default function SkinCreatorScreen() {
 
 		const begin = () => {
 			const themes = useThemeStore.getState()
+			const tryingId = themes.previewTheme?.id
 			themes.setPreview(null)
 			const studio = useStudioStore.getState()
 			const author = useVibeStore.getState().authorName
@@ -54,21 +56,29 @@ export default function SkinCreatorScreen() {
 				allThemes.find((t) => t.id === remixThemeId) ??
 				themes.customThemes.find((t) => t.id === remixThemeId)
 			const openRequested = () => {
+				// getState again: the preview has just been cleared
+				const inUse = useThemeStore.getState().getActiveTheme()
 				if (editing) studio.open(editing, editing.id)
-				else studio.open(remixOf(source ?? themes.getActiveTheme(), author), null)
+				else studio.open(remixOf(source ?? inUse, author), null)
 				setReady(true)
 			}
 
 			const asked = editing ?? source
 			const unfinished = studio.draft
-			if (!unfinished) return openRequested()
-			// opened without a theme in mind, or for the one already on the bench
-			const same = !asked || (editing ? studio.editingId === editing.id : unfinished.forkedFrom?.id === asked.id && studio.editingId === null)
-			if (same) return setReady(true)
-			if (!draftHasChanges(studio)) return openRequested()
+			const plan = planStudioStart({
+				hasDraft: unfinished !== null,
+				changed: draftHasChanges(studio),
+				trying: !!unfinished && tryingId === unfinished.id,
+				asked: !!asked,
+				sameSource: editing
+					? studio.editingId === editing.id
+					: !!asked && studio.editingId === null && unfinished?.forkedFrom?.id === asked.id,
+			})
+			if (plan === 'fresh') return openRequested()
+			if (plan === 'resume') return setReady(true)
 			Alert.alert(
 				'Unfinished skin',
-				`“${unfinished.name}” has unsaved changes.`,
+				`“${unfinished?.name}” has unsaved changes.`,
 				[
 					{ text: 'Keep working on it', onPress: () => setReady(true) },
 					{ text: 'Throw it away', style: 'destructive', onPress: openRequested },
@@ -86,6 +96,17 @@ export default function SkinCreatorScreen() {
 			})
 		}
 	}, [editingThemeId, remixThemeId])
+
+	// while typing, the preview steps aside so the field stays in view
+	const [keyboardHeight, setKeyboardHeight] = useState(0)
+	useEffect(() => {
+		const shown = Keyboard.addListener('keyboardDidShow', (e) => setKeyboardHeight(e.endCoordinates.height))
+		const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0))
+		return () => {
+			shown.remove()
+			hidden.remove()
+		}
+	}, [])
 
 	const close = useCallback(() => router.back(), [router])
 
@@ -125,16 +146,6 @@ export default function SkinCreatorScreen() {
 		close()
 	}, [close])
 
-	const handleShare = useCallback(async () => {
-		const current = useStudioStore.getState().draft
-		if (!current) return
-		try {
-			await Share.share({ message: exportThemeToJSON(current), title: current.name })
-		} catch {
-			Alert.alert('Could not share', 'Sharing was cancelled or is unavailable.')
-		}
-	}, [])
-
 	const headerButton = (
 		icon: keyof typeof Ionicons.glyphMap,
 		label: string,
@@ -163,12 +174,14 @@ export default function SkinCreatorScreen() {
 				</View>
 				{headerButton('arrow-undo', 'Undo', undo, !canUndo)}
 				{headerButton('arrow-redo', 'Redo', redo, !canRedo)}
-				{headerButton('share-outline', 'Share skin code', handleShare, !draft)}
 			</View>
 
 			{ready && draft ? (
 				<PickerContext.Provider value={setPicking}>
-					<StudioPreview theme={draft} />
+					{/* hidden rather than removed, so it remembers which screen it shows */}
+					<View style={keyboardHeight > 0 && styles.hidden}>
+						<StudioPreview theme={draft} />
+					</View>
 
 					<View>
 						<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pages}>
@@ -195,11 +208,11 @@ export default function SkinCreatorScreen() {
 					<ScrollView
 						key={page}
 						style={styles.flex}
-						contentContainerStyle={styles.body}
+						contentContainerStyle={[styles.body, keyboardHeight > 0 && { paddingBottom: keyboardHeight }]}
 						keyboardShouldPersistTaps="handled"
 						showsVerticalScrollIndicator={false}
 					>
-						<StudioPage page={page} draft={draft} onDiscard={discard} />
+						<StudioPage page={page} draft={draft} onDiscard={discard} onOpenPage={setPage} />
 					</ScrollView>
 
 					<View style={styles.footer}>
@@ -241,6 +254,7 @@ export default function SkinCreatorScreen() {
 const styles = StyleSheet.create({
 	safeArea: { flex: 1, backgroundColor: STUDIO.bg },
 	flex: { flex: 1 },
+	hidden: { display: 'none' },
 	navBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
 	navButton: {
 		width: 38,
