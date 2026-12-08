@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { Stack, SplashScreen } from 'expo-router'
-import { StatusBar } from 'expo-status-bar'
 import TrackPlayer from 'react-native-track-player'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { StyleSheet, ActivityIndicator, View, Text, PermissionsAndroid, Platform } from 'react-native'
 import { ThemeProvider } from '../src/components/ThemeProvider'
+import { ThemedStatusBar } from '../src/components/ThemedStatusBar'
 import { ThemeSafetyNet } from '../src/components/ThemeSafetyNet'
 import { PreviewBar } from '../src/components/studio/PreviewBar'
 import { setupTrackPlayer } from '../src/services/trackPlayerSetup'
@@ -108,7 +108,7 @@ export default function RootLayout() {
 			<ThemeSafetyNet>
 				<ThemeProvider>
 					<TrackPlayerSyncWrapper>
-						<StatusBar style="auto" />
+						<ThemedStatusBar />
 						<Stack
 							screenOptions={{
 								headerShown: false,
@@ -126,6 +126,12 @@ export default function RootLayout() {
 							/>
 							<Stack.Screen name="admin" options={{ animation: 'slide_from_right' }} />
 							<Stack.Screen name="canvas-test" options={{ animation: 'slide_from_right' }} />
+							<Stack.Screen
+								name="skin-studio"
+								// swiping would fight dragging parts around
+								options={{ animation: 'fade', gestureEnabled: false }}
+							/>
+							<Stack.Screen name="skin-showcase" options={{ animation: 'fade', gestureEnabled: false }} />
 							<Stack.Screen
 								name="skin-creator"
 								options={{

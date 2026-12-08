@@ -15,6 +15,7 @@ import { useSkin, useTheme } from '../../src/components/ThemeProvider'
 import { ThemeCard } from '../../src/components/ThemeCard'
 import { ThemeBackdrop } from '../../src/components/backdrop/ThemeBackdrop'
 import { useThemeStore } from '../../src/stores/themeStore'
+import { useCanvasSkinStore, useWornSkin } from '../../src/stores/canvasSkinStore'
 import { allThemes, freeThemes, premiumThemes } from '../../src/themes'
 import * as Haptics from 'expo-haptics'
 import type { ThemeStyle } from '../../src/types'
@@ -41,11 +42,13 @@ export default function ThemesScreen() {
 	const deleteCustomTheme = useThemeStore((s) => s.deleteCustomTheme)
 
 	const [filter, setFilter] = useState<Filter>('all')
+	const worn = useWornSkin()
 
 	const handleThemePress = useCallback(
 		(themeId: string) => {
 			const isUnlocked = isThemeUnlocked(themeId)
 			if (isUnlocked) {
+				useCanvasSkinStore.getState().wear(null)
 				setTheme(themeId)
 			} else {
 				Alert.alert(
@@ -57,6 +60,7 @@ export default function ThemesScreen() {
 							text: 'Unlock Premium',
 							onPress: () => {
 								unlockPremium()
+								useCanvasSkinStore.getState().wear(null)
 								setTheme(themeId)
 							},
 						},
@@ -145,7 +149,7 @@ export default function ThemesScreen() {
 				<View style={styles.cell}>
 					<ThemeCard
 						themeStyle={item}
-						isActive={activeThemeId === item.id}
+						isActive={!worn && activeThemeId === item.id}
 						isLocked={!isCustom && !!item.isPremium && !isThemeUnlocked(item.id)}
 						onPress={() => handleThemePress(item.id)}
 						onRemix={() => handleRemixTheme(item.id)}
@@ -174,6 +178,7 @@ export default function ThemesScreen() {
 		[
 			customIds,
 			activeThemeId,
+			worn,
 			isThemeUnlocked,
 			handleThemePress,
 			handleRemixTheme,
@@ -205,7 +210,7 @@ export default function ThemesScreen() {
 		}
 
 		if (filter === 'all' && featuredTheme) {
-			const isFeaturedActive = activeThemeId === featuredTheme.id
+			const isFeaturedActive = !worn && activeThemeId === featuredTheme.id
 			return (
 				<LinearGradient
 					colors={['#2E1E14', '#19110B']}
@@ -224,6 +229,7 @@ export default function ThemesScreen() {
 						activeOpacity={0.85}
 						onPress={() => {
 							Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+							useCanvasSkinStore.getState().wear(null)
 							setTheme(featuredTheme.id)
 						}}
 						style={[styles.featuredBtn, isFeaturedActive && styles.featuredBtnActive]}
@@ -265,14 +271,30 @@ export default function ThemesScreen() {
 							Themes
 						</Text>
 						<TouchableOpacity
-							onPress={() => router.push('/skin-creator')}
+							onPress={() => router.push('/skin-studio')}
 							style={[styles.headerBtn, { backgroundColor: accent, borderColor: accent }]}
-							accessibilityLabel="Open Skin Studio to customize, import or share"
+							accessibilityLabel="Open Skin Studio to make a skin"
 						>
 							<Ionicons name="sparkles" size={16} color={theme.colors.textOnAccent} />
 							<Text style={[styles.headerBtnText, { color: theme.colors.textOnAccent }]}>Skin Studio</Text>
 						</TouchableOpacity>
 					</View>
+
+					<TouchableOpacity
+						onPress={() => router.push('/skin-showcase')}
+						style={[styles.readyRow, { borderColor: accent, backgroundColor: theme.colors.controlBackground }]}
+						accessibilityRole="button"
+						accessibilityLabel="Ready-made skins, shown running"
+					>
+						<Ionicons name="play-circle" size={22} color={accent} />
+						<View style={styles.readyText}>
+							<Text style={[styles.readyTitle, { color: theme.colors.controlIcon }]}>Ready-made skins</Text>
+							<Text style={[styles.readyNote, { color: theme.colors.controlIcon }]} numberOfLines={1}>
+								{worn ? `Wearing ${worn.name} across the app` : 'Watch them run, then wear one all over the app'}
+							</Text>
+						</View>
+						<Ionicons name="chevron-forward" size={18} color={theme.colors.controlIcon} />
+					</TouchableOpacity>
 
 					<View style={styles.filterRow}>
 						{filters.map((f) => {
@@ -343,6 +365,19 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 	},
 	headerBtnText: { fontSize: 12, fontWeight: '700' },
+
+	readyRow: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 10,
+		paddingHorizontal: 12,
+		paddingVertical: 10,
+		borderRadius: 14,
+		borderWidth: 1,
+	},
+	readyText: { flex: 1 },
+	readyTitle: { fontSize: 14, fontWeight: '800' },
+	readyNote: { fontSize: 11, opacity: 0.75 },
 
 	filterRow: { flexDirection: 'row', gap: 6 },
 	filterChip: { flex: 1, paddingVertical: 8, borderRadius: 18, alignItems: 'center' },

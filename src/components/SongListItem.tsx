@@ -10,6 +10,7 @@ import Animated, {
 	withSequence,
 } from 'react-native-reanimated'
 import { useSkin, useTheme } from './ThemeProvider'
+import { Dressing } from './Dressing'
 import { useSheetColors } from './useSheetColors'
 import { useDownloadStore, selectIsDownloaded } from '../stores/downloadStore'
 import { usePlayerStore } from '../stores/playerStore'
@@ -105,6 +106,9 @@ export const SongListItem = React.memo(function SongListItem({
 			onPress={handlePress}
 			activeOpacity={0.7}
 		>
+			{/* inside the row's fixed height, so the list needs no new measuring */}
+			<Dressing part="card" inset={3} outlined lit={isActive} />
+
 			{/* Index number (for queue view) */}
 			{index !== undefined && (
 				<View style={styles.indexContainer}>

@@ -1,0 +1,22 @@
+{
+	"name": "Chrome sigil",
+	"bg": {"mat":"radial","c1":"#23071a","c2":"#040204"},
+	"layers": [
+		{"id":"sigil-1","name":"Blood shield","y":360,"w":276,"h":486,"shape":"shield","mat":"radial","c1":"#86102f","c2":"#150207","inset":0.9,"shadow":0.9},
+		{"id":"sigil-2","name":"Hooked halo","y":356,"w":292,"h":486,"group":"Chrome sigil","shape":"ring","inner":0.92,"warp":"hooks","warpAmt":0.46,"warpN":14,"mat":"chrome","c1":"#dfe1ee","c2":"#30313f","angle":70,"glow":0.22,"glowC":"#ff2d6a"},
+		{"id":"sigil-3","type":"draw","name":"Thorn drawing","w":360,"h":760,"group":"Chrome sigil","mat":"chrome","c1":"#f0f1fa","c2":"#3b3c4e","angle":100,"bevel":0.5,"glow":0.3,"glowC":"#ff3d7f","strokes":[[[0,-222],[-32,-280],[-82,-304],[-122,-276],[-136,-328]],[[-2,-194],[-56,-238],[-76,-288],[-52,-336]],[[-10,-252],[-2,-302],[0,-360]],[[-102,-204],[-150,-142],[-134,-58],[-170,-8],[-154,40]],[[-122,-84],[-160,-88],[-166,-146]],[[-116,72],[-160,120],[-138,186],[-168,240]],[[0,276],[-42,226],[-92,232],[-132,288],[-134,352]],[[-2,256],[-32,310],[-12,368]],[[-68,218],[-88,282],[-56,338]],[[-84,160],[-140,176],[-154,140]]],"brush":16,"tip":"needle"},
+		{"id":"sigil-4","name":"Violet screen","y":278,"w":226,"h":178,"corner":8,"mat":"crt","c1":"#170a2c","c2":"#6a2fc0","strokeW":3,"strokeC":"#d6c6ff","inset":0.8,"glow":0.4,"glowC":"#8d4dff"},
+		{"id":"sigil-5","type":"text","name":"Song title","y":264,"w":208,"h":40,"c1":"#f3e9ff","glow":0.4,"glowC":"#a36bff","text":"","bind":"title","font":"Audiowide","size":37,"weight":400,"upper":true,"wrap":true},
+		{"id":"sigil-6","type":"meter","name":"Voice","y":342,"w":204,"h":40,"shape":"rect","mat":"none","meter":"mirror","m1":"#e6ccff","m2":"#ff5a9a"},
+		{"id":"sigil-7","type":"text","name":"Artist","y":420,"w":200,"h":40,"c1":"#ff9cc4","text":"","bind":"artist","font":"Rajdhani","size":19,"spacing":3,"upper":true},
+		{"id":"sigil-8","type":"meter","name":"Progress line","y":452,"w":176,"h":16,"shape":"rect","mat":"none","meter":"bar","m1":"#ff6aa8","m2":"#b9a8e8","action":"seek"},
+		{"id":"sigil-9","name":"Button plate","y":508,"w":214,"h":58,"o":0.78,"corner":29,"c1":"#12040c","strokeW":1.5,"strokeC":"#d9dbea","metalEdge":true},
+		{"id":"sigil-10","name":"Back sign","x":112,"y":508,"w":38,"h":38,"group":"Blade buttons","shape":"ic_prev","mat":"chrome","c1":"#e7e8f4","c2":"#9a8db6","glow":0.45,"glowC":"#ff3d7f","action":"prev"},
+		{"id":"sigil-11","name":"Play / pause sign","y":508,"w":46,"h":46,"group":"Blade buttons","shape":"ic_pp","mat":"chrome","c1":"#ffffff","c2":"#8a5d86","glow":0.5,"glowC":"#ff3d7f","action":"play"},
+		{"id":"sigil-12","name":"Next sign","x":248,"y":508,"w":38,"h":38,"group":"Blade buttons","shape":"ic_next","mat":"chrome","c1":"#e7e8f4","c2":"#9a8db6","glow":0.45,"glowC":"#ff3d7f","action":"next"},
+		{"id":"sigil-13","name":"Blood jewel","y":150,"w":30,"h":46,"shape":"poly","sides":4,"mat":"radial","c1":"#ff5a8a","c2":"#4a0616","bevel":1,"glow":0.5,"glowC":"#ff2d6a","action":"themes","react":"glow","source":"beat","amt":0.8},
+		{"id":"sigil-14","name":"Dial star","y":578,"w":50,"h":50,"group":"Sigil dial","shape":"star","sides":8,"inner":0.38,"mat":"chrome","c1":"#eceef8","c2":"#3f3f55","bevel":0.6,"action":"volume","react":"turn","source":"volume"},
+		{"id":"sigil-15","name":"Dial eye","y":578,"w":12,"h":12,"group":"Sigil dial","shape":"ellipse","mat":"radial","c1":"#ff8ab0","c2":"#620a22","glow":0.5,"glowC":"#ff2d6a","action":"volume"}
+	],
+	"kit": {"font":"Audiowide","ink":"#f3e9ff","ink2":"#c3a8d8","accent":"#ff4a8d","card":{"shape":"poly","corner":14,"c1":"#3a0c28","mat":"gradient","warp":"spikes","warpAmt":0.1,"warpN":6,"c2":"#12051c","strokeW":1.5,"strokeC":"#d9dbea","metalEdge":true},"bar":{"corner":4,"mat":"radial","c1":"#5a1440","strokeW":2,"strokeC":"#e6e8f4","warp":"hooks","warpAmt":0.18,"warpN":12,"c2":"#14040f","metalEdge":true,"glow":0.25,"glowC":"#ff2d6a"}}
+}

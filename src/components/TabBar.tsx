@@ -5,6 +5,7 @@ import { BlurView } from 'expo-blur'
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSkin, useTheme } from './ThemeProvider'
+import { Dressing } from './Dressing'
 import { MiniPlayer } from './MiniPlayer'
 import { PlaybackNotice } from './PlaybackNotice'
 import { LiquidGlassSurface, useLiquidGlassEnabled } from './glass/LiquidGlass'
@@ -184,7 +185,10 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 						<View style={{ backgroundColor: skin.tab.bar.backgroundColor }}>{renderTabBar()}</View>
 					</BlurView>
 				) : (
-					<View style={[styles.floatingNav, skin.tab.bar]}>{renderTabBar()}</View>
+					<View style={[styles.floatingNav, skin.tab.bar]}>
+						<Dressing part="bar" />
+						{renderTabBar()}
+					</View>
 				)}
 			</View>
 		</View>

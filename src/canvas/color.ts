@@ -7,7 +7,10 @@ const channels = (hex: string): [number, number, number] => {
 	return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
-const toHex = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')
+const toHex = (v: number) =>
+	Math.max(0, Math.min(255, Math.round(v)))
+		.toString(16)
+		.padStart(2, '0')
 
 export const mix = (a: string, b: string, t: number): string => {
 	const from = channels(a)
@@ -20,7 +23,8 @@ export const darken = (hex: string, t: number) => mix(hex, '#000000', t)
 
 export const rgba = (hex: string, alpha: number): string => {
 	const [r, g, b] = channels(hex)
-	return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha))})`
+	// a fixed number of places: very small numbers would otherwise print as "1e-7"
+	return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha)).toFixed(4)})`
 }
 
 /** repeatable randomness, so a material looks the same every time it is painted */

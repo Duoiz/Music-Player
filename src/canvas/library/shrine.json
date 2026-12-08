@@ -1,0 +1,32 @@
+{
+	"name": "Blackletter shrine",
+	"bg": {"mat":"halftone","c1":"#0a090b","c2":"#221e27","tex":0.9},
+	"layers": [
+		{"id":"shrine-1","name":"Great cross","y":368,"w":306,"h":588,"shape":"cross","inner":0.34,"warp":"jagged","warpAmt":0.05,"warpN":46,"mat":"stone","c1":"#5d5963","c2":"#131217","strokeW":2,"strokeC":"#bdb7c6","metalEdge":true,"bevel":1,"shadow":1},
+		{"id":"shrine-2","name":"Thorn halo","y":264,"w":214,"h":214,"shape":"ring","inner":0.94,"warp":"spikes","warpAmt":0.34,"warpN":30,"mat":"chrome","c1":"#e9e4ee","c2":"#46424e","shadow":0.5,"react":"spin","source":"time","amt":0.025},
+		{"id":"shrine-3","name":"Crown of crosses","y":264,"w":15,"h":28,"shape":"cross","c1":"#a49cac","shadow":0.5,"repeat":"circle","copies":12,"spread":146},
+		{"id":"shrine-4","type":"text","name":"Song title","y":258,"w":286,"h":40,"c1":"#f1ebe0","strokeW":3,"strokeC":"#050405","shadow":0.9,"text":"","bind":"title","font":"UnifrakturCook","size":46,"wrap":true},
+		{"id":"shrine-5","type":"text","name":"Artist","y":338,"w":230,"h":40,"c1":"#cdbfc8","strokeW":2,"strokeC":"#050405","text":"","bind":"artist","font":"Pirata One","size":23,"weight":400},
+		{"id":"shrine-6","type":"text","name":"Left motto","x":13,"y":150,"w":300,"h":40,"c1":"#807786","text":"MEMENTO","font":"Cinzel","size":13,"spacing":5,"vertical":true},
+		{"id":"shrine-7","type":"text","name":"Right motto","x":347,"y":150,"w":300,"h":40,"c1":"#807786","text":"AUDIRE","font":"Cinzel","size":13,"spacing":5,"vertical":true},
+		{"id":"shrine-8","type":"text","name":"Vigil","y":42,"w":300,"h":40,"c1":"#d2c8d0","text":"Vigil","font":"UnifrakturCook"},
+		{"id":"shrine-9","type":"meter","name":"Progress line","y":500,"w":232,"h":18,"group":"Cross seek","shape":"rect","mat":"none","meter":"bar","m1":"#c2153f","m2":"#7c7484","action":"seek"},
+		{"id":"shrine-10","name":"Cross marker","y":500,"w":17,"h":28,"group":"Cross seek","shape":"cross","c1":"#f1ebe0","shadow":0.6,"react":"slide","source":"progress","amt":0.36},
+		{"id":"shrine-11","name":"Play cross","y":598,"w":66,"h":92,"group":"Reliquary buttons","shape":"cross","mat":"radial","c1":"#a0143a","c2":"#210309","strokeW":2.5,"strokeC":"#dcd5e0","metalEdge":true,"shadow":0.7,"action":"play"},
+		{"id":"shrine-12","name":"Play / pause sign","y":590,"w":22,"h":22,"group":"Reliquary buttons","shape":"ic_pp","c1":"#ffffff","action":"play"},
+		{"id":"shrine-13","type":"text","name":"Back word","x":92,"y":598,"w":90,"h":40,"group":"Reliquary buttons","c1":"#ddd3da","text":"« prior","font":"UnifrakturCook","size":23,"action":"prev"},
+		{"id":"shrine-14","type":"text","name":"Next word","x":268,"y":598,"w":90,"h":40,"group":"Reliquary buttons","c1":"#ddd3da","text":"next »","font":"UnifrakturCook","size":23,"action":"next"},
+		{"id":"shrine-15","name":"Candle wax","x":34,"y":696,"w":18,"h":92,"group":"Candles","corner":4,"seed":1,"mat":"paper","c1":"#e4d8c0","c2":"#8a7a60","bevel":0.6,"shadow":0.5},
+		{"id":"shrine-16","name":"Flame","x":34,"y":636,"w":15,"h":28,"group":"Candles","shape":"drop","mat":"radial","c1":"#fff5bc","c2":"#ff5410","glow":0.8,"glowC":"#ff7a1a","react":"flicker","amt":0.85},
+		{"id":"shrine-17","name":"Candle wax","x":70,"y":712,"w":18,"h":60,"group":"Candles","corner":4,"seed":2,"mat":"paper","c1":"#e4d8c0","c2":"#8a7a60","bevel":0.6,"shadow":0.5},
+		{"id":"shrine-18","name":"Flame","x":70,"y":668,"w":15,"h":28,"group":"Candles","shape":"drop","seed":6,"mat":"radial","c1":"#fff5bc","c2":"#ff5410","glow":0.8,"glowC":"#ff7a1a","react":"flicker","amt":0.85},
+		{"id":"shrine-19","name":"Candle wax","x":290,"y":709,"w":18,"h":66,"group":"Candles","corner":4,"mat":"paper","c1":"#e4d8c0","c2":"#8a7a60","bevel":0.6,"shadow":0.5},
+		{"id":"shrine-20","name":"Flame","x":290,"y":662,"w":15,"h":28,"group":"Candles","shape":"drop","seed":9,"mat":"radial","c1":"#fff5bc","c2":"#ff5410","glow":0.8,"glowC":"#ff7a1a","react":"flicker","amt":0.85},
+		{"id":"shrine-21","name":"Candle wax","x":326,"y":692,"w":18,"h":100,"group":"Candles","corner":4,"seed":4,"mat":"paper","c1":"#e4d8c0","c2":"#8a7a60","bevel":0.6,"shadow":0.5},
+		{"id":"shrine-22","name":"Flame","x":326,"y":628,"w":15,"h":28,"group":"Candles","shape":"drop","seed":12,"mat":"radial","c1":"#fff5bc","c2":"#ff5410","glow":0.8,"glowC":"#ff7a1a","react":"flicker","amt":0.85},
+		{"id":"shrine-23","name":"Dial ring","y":704,"w":44,"h":44,"group":"Moon dial","shape":"ring","inner":0.8,"mat":"chrome","c1":"#e4dfe9","c2":"#4b4653","action":"volume"},
+		{"id":"shrine-24","name":"Dial moon","y":704,"w":30,"h":30,"group":"Moon dial","shape":"crescent","inner":0.55,"c1":"#f1ebe0","action":"volume","react":"turn","source":"volume","amt":0.66},
+		{"id":"shrine-25","name":"Leave","x":326,"y":52,"w":22,"h":36,"shape":"cross","mat":"chrome","c1":"#ede8f2","c2":"#56505e","action":"themes"}
+	],
+	"kit": {"font":"Pirata One","ink":"#f1ebe0","ink2":"#b7aab4","accent":"#d2204c","card":{"corner":2,"c1":"#3c3941","mat":"stone","warp":"jagged","warpAmt":0.12,"warpN":18,"c2":"#121116","strokeW":1.5,"strokeC":"#a49cac"},"bar":{"shape":"arch","corner":20,"mat":"radial","c1":"#4a0d1e","strokeW":2,"strokeC":"#d8d2dc","c2":"#0d0306","metalEdge":true}}
+}

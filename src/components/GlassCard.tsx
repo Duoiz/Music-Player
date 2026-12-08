@@ -2,7 +2,8 @@ import React from 'react'
 import { StyleSheet, View, ViewStyle, StyleProp } from 'react-native'
 import { BlurView } from 'expo-blur'
 import { LinearGradient } from 'expo-linear-gradient'
-import { useSkin, useTheme } from './ThemeProvider'
+import { useSkin, useSurfaces, useTheme } from './ThemeProvider'
+import { Dressing } from './Dressing'
 import { LiquidGlassSurface, useLiquidGlassEnabled } from './glass/LiquidGlass'
 import type { Rivets } from '../utils/skin'
 
@@ -49,6 +50,7 @@ function CornerRivets({ kind, color }: { kind: Rivets; color: string }) {
 export function GlassCard({ children, style, intensity = 'medium', variant = 'default', fill = false, refract = true }: GlassCardProps) {
 	const theme = useTheme()
 	const skin = useSkin()
+	const dressed = useSurfaces() !== null
 	const liquidGlassEnabled = useLiquidGlassEnabled()
 	const shadow = intensity === 'light'
 		? theme.metrics.shadowLight
@@ -113,7 +115,9 @@ export function GlassCard({ children, style, intensity = 'medium', variant = 'de
 	const panel = (
 		<LinearGradient
 			colors={
-				variant === 'dark' && theme.colors.innerPanelBackground
+				dressed && variant !== 'dark'
+					? ['transparent', 'transparent']
+					: variant === 'dark' && theme.colors.innerPanelBackground
 					? [theme.colors.innerPanelBackground, theme.colors.innerPanelBackground]
 					: (theme.colors.cardGradient as [string, string, ...string[]])
 			}
@@ -133,6 +137,7 @@ export function GlassCard({ children, style, intensity = 'medium', variant = 'de
 				skin.card.edge,
 			]}
 		>
+			{variant !== 'dark' && <Dressing part="card" />}
 			{sheen}
 			<CornerRivets kind={skin.card.rivets} color={theme.colors.accentPrimary} />
 			{children}

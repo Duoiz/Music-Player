@@ -1,0 +1,30 @@
+{
+	"name": "Liquid nerve",
+	"bg": {"mat":"radial","c1":"#151b40","c2":"#04050d"},
+	"layers": [
+		{"id":"neuro-1","type":"meter","name":"Nerve field","w":350,"h":700,"o":0.7,"shape":"rect","mat":"none","meter":"neural","count":24,"m1":"#6ff6ff","m2":"#ff5ad1"},
+		{"id":"neuro-2","name":"Liquid rim","y":342,"w":318,"h":500,"group":"Liquid shell","shape":"blob","inner":0.55,"seed":8,"warp":"wave","warpAmt":0.22,"warpN":5,"mat":"glass","c1":"#38f0d8","c2":"#9b3cff","bevel":0.8,"glow":0.55,"glowC":"#46e0ff","react":"pulse","amt":0.1},
+		{"id":"neuro-3","name":"Liquid core","y":342,"w":270,"h":440,"o":0.86,"group":"Liquid shell","shape":"blob","inner":0.34,"c1":"#090c22","strokeW":2,"strokeC":"#8ff7ff","inset":0.9},
+		{"id":"neuro-4","name":"Violet cell","y":240,"w":236,"h":178,"group":"Liquid shell","shape":"blob","inner":0.3,"seed":5,"mat":"acrylic","c1":"#c06bff","strokeW":1.5,"strokeC":"#d58cff","glow":0.3,"glowC":"#c06bff"},
+		{"id":"neuro-5","type":"meter","name":"Voice print","y":240,"w":212,"h":124,"shape":"rect","mat":"none","meter":"mirror","m1":"#6ff6ff","m2":"#ff5ad1"},
+		{"id":"neuro-6","name":"Control pool","y":430,"w":226,"h":168,"corner":58,"mat":"glass","c1":"#1ee6d0","c2":"#1b2a66","strokeW":2,"strokeC":"#7ff5ff","gloss":0.16,"glow":0.35,"glowC":"#3ff0ff"},
+		{"id":"neuro-7","type":"text","name":"Song title","y":378,"w":190,"h":40,"c1":"#ffffff","shadow":0.5,"text":"","bind":"title","font":"Rajdhani","size":23},
+		{"id":"neuro-8","type":"text","name":"Artist","y":401,"w":180,"h":40,"c1":"#c6efff","text":"","bind":"artist","font":"Rajdhani","size":15,"weight":600},
+		{"id":"neuro-9","type":"meter","name":"Progress line","y":428,"w":180,"h":18,"shape":"rect","mat":"none","meter":"bar","m1":"#a8fbff","m2":"#c06bff","action":"seek"},
+		{"id":"neuro-10","type":"text","name":"Time played","x":108,"y":446,"w":300,"h":40,"c1":"#9fd8e8","text":"","bind":"time","font":"Rajdhani","size":12},
+		{"id":"neuro-11","type":"text","name":"Time left","x":252,"y":446,"w":300,"h":40,"c1":"#9fd8e8","text":"","bind":"left","font":"Rajdhani","size":12},
+		{"id":"neuro-12","name":"Play halo","y":478,"w":52,"h":52,"group":"Pool buttons","shape":"ring","inner":0.86,"c1":"#a8fbff","glow":0.45,"glowC":"#3ff0ff","action":"play"},
+		{"id":"neuro-13","name":"Play / pause sign","y":478,"w":20,"h":20,"group":"Pool buttons","shape":"ic_pp","c1":"#ffffff","action":"play"},
+		{"id":"neuro-14","name":"Back sign","x":120,"y":478,"w":26,"h":26,"group":"Pool buttons","shape":"ic_prev","c1":"#d8fbff","action":"prev"},
+		{"id":"neuro-15","name":"Next sign","x":240,"y":478,"w":26,"h":26,"group":"Pool buttons","shape":"ic_next","c1":"#d8fbff","action":"next"},
+		{"id":"neuro-16","name":"Synapse","x":62,"y":150,"w":28,"h":28,"shape":"ellipse","mat":"radial","c1":"#ffb0ec","c2":"#6a1488","glow":0.8,"glowC":"#ff5ad1","react":"bob","source":"time","amt":0.7},
+		{"id":"neuro-17","name":"Synapse","x":306,"y":100,"w":20,"h":20,"shape":"ellipse","seed":9,"mat":"radial","c1":"#b5fbff","c2":"#12688a","glow":0.8,"glowC":"#46e0ff","react":"bob","source":"time","amt":0.9},
+		{"id":"neuro-18","name":"Synapse","x":300,"y":596,"w":34,"h":34,"shape":"ellipse","seed":5,"mat":"radial","c1":"#ffb0ec","c2":"#511080","glow":0.8,"glowC":"#c06bff","react":"pulse","source":"beat","amt":0.7},
+		{"id":"neuro-19","name":"Back drop","x":36,"y":62,"w":40,"h":40,"shape":"blob","inner":0.4,"seed":4,"mat":"glass","c1":"#38f0d8","c2":"#9b3cff","strokeW":1.5,"strokeC":"#a8fbff","action":"themes"},
+		{"id":"neuro-20","name":"Triangle","x":36,"y":63,"w":13,"h":9,"r":180,"shape":"triangle","c1":"#ffffff"},
+		{"id":"neuro-21","type":"text","name":"NEUROPOP","y":66,"w":300,"h":40,"c1":"#a8fbff","glow":0.3,"glowC":"#3ff0ff","text":"NEUROPOP","font":"Audiowide","size":15,"spacing":5},
+		{"id":"neuro-22","name":"Holo ring","y":660,"w":74,"h":74,"group":"Holo dial","shape":"ring","inner":0.76,"mat":"holo","bevel":0.5,"glow":0.3,"glowC":"#c06bff","action":"volume"},
+		{"id":"neuro-23","name":"Dial blade","y":660,"w":50,"h":50,"group":"Holo dial","shape":"crescent","inner":0.78,"c1":"#ffffff","action":"volume","react":"turn","source":"volume"}
+	],
+	"kit": {"font":"Rajdhani","ink":"#e8fdff","ink2":"#9fd8e8","accent":"#6ff6ff","card":{"shape":"blob","corner":14,"c1":"#2be0cc","mat":"glass","inner":0.14,"c2":"#31206e","strokeW":1.5,"strokeC":"#8ff7ff","glow":0.25,"glowC":"#46e0ff"},"bar":{"corner":30,"mat":"glass","c1":"#7a3cff","strokeW":1.5,"strokeC":"#d58cff","c2":"#10163a","glow":0.3,"glowC":"#c06bff"}}
+}

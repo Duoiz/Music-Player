@@ -1,0 +1,31 @@
+{
+	"name": "Brass astrolabe",
+	"bg": {"mat":"stars","c1":"#090d20","c2":"#26245c"},
+	"layers": [
+		{"id":"astro-1","name":"Hanger","y":104,"w":50,"h":50,"shape":"ring","inner":0.64,"mat":"brass","c1":"#dfba60","c2":"#664410","bevel":0.9,"shadow":0.6},
+		{"id":"astro-2","name":"Shackle","y":134,"w":28,"h":48,"shape":"drop","mat":"brass","c1":"#d4ad55","c2":"#5d3d0d","bevel":0.9},
+		{"id":"astro-3","name":"Brass disc","y":322,"w":346,"h":346,"group":"Astrolabe","shape":"ellipse","warp":"scallop","warpAmt":0.07,"warpN":56,"mat":"brass","c1":"#d8b058","c2":"#613f0c","bevel":1,"shadow":1},
+		{"id":"astro-4","name":"Hour band","y":322,"w":308,"h":308,"group":"Astrolabe","shape":"ring","inner":0.84,"c1":"#191733","strokeW":1.5,"strokeC":"#e0bd68","metalEdge":true,"inset":0.8},
+		{"id":"astro-5","type":"text","name":"Numerals","y":322,"w":284,"h":40,"group":"Astrolabe","c1":"#f3da93","text":"ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ","font":"Cinzel","size":18,"arc":360},
+		{"id":"astro-6","name":"Degree ticks","y":322,"w":2,"h":9,"group":"Astrolabe","shape":"rect","c1":"#e0bd68","repeat":"circle","copies":72,"spread":124},
+		{"id":"astro-7","name":"Sky plate","y":322,"w":234,"h":234,"group":"Astrolabe","shape":"ellipse","seed":9,"mat":"stars","c1":"#0e1436","c2":"#4455b4","tex":1.2,"strokeW":4,"strokeC":"#dcb764","metalEdge":true,"inset":0.9},
+		{"id":"astro-8","type":"meter","name":"Planets","y":322,"w":206,"h":206,"o":0.8,"group":"Astrolabe","shape":"rect","mat":"none","meter":"orbit","m1":"#ffe7a6","m2":"#d9b45a"},
+		{"id":"astro-9","type":"draw","name":"Ecliptic ring","y":322,"w":360,"h":760,"group":"Astrolabe","mat":"brass","c1":"#e6c474","c2":"#775212","shadow":0.4,"strokes":[[[74,-34],[73.089,-22.424],[70.378,-11.133],[65.934,-0.405],[59.867,9.496],[52.326,18.326],[43.496,25.867],[33.595,31.934],[22.867,36.378],[11.576,39.089],[0,40],[-11.576,39.089],[-22.867,36.378],[-33.595,31.934],[-43.496,25.867],[-52.326,18.326],[-59.867,9.496],[-65.934,-0.405],[-70.378,-11.133],[-73.089,-22.424],[-74,-34],[-73.089,-45.576],[-70.378,-56.867],[-65.934,-67.595],[-59.867,-77.496],[-52.326,-86.326],[-43.496,-93.867],[-33.595,-99.934],[-22.867,-104.378],[-11.576,-107.089],[0,-108],[11.576,-107.089],[22.867,-104.378],[33.595,-99.934],[43.496,-93.867],[52.326,-86.326],[59.867,-77.496],[65.934,-67.595],[70.378,-56.867],[73.089,-45.576],[74,-34]]],"brush":6,"tip":"round","sym":"","react":"spin","source":"time","amt":0.05},
+		{"id":"astro-10","type":"meter","name":"Song arc","y":322,"w":330,"h":330,"shape":"rect","mat":"none","meter":"ring","m1":"#fff4cc","m2":"#8a6a28","action":"seek"},
+		{"id":"astro-11","type":"draw","name":"Alidade","y":322,"w":360,"h":760,"mat":"brass","c1":"#ffe3a0","c2":"#8a5f16","shadow":0.6,"strokes":[[[0,38],[0,-30],[0,-124]]],"brush":11,"tip":"needle","sym":"","react":"turn","source":"progress","amt":0.66},
+		{"id":"astro-12","name":"Pin","y":322,"w":22,"h":22,"shape":"ellipse","mat":"brass","c1":"#ffe9b0","c2":"#7a5310","bevel":1,"shadow":0.5},
+		{"id":"astro-13","name":"Plate","y":546,"w":270,"h":76,"group":"Name plate","corner":10,"mat":"brass","c1":"#cfa650","c2":"#5e3f0d","angle":20,"strokeW":2,"strokeC":"#4a300a","double":true,"bevel":1,"shadow":0.7},
+		{"id":"astro-14","type":"text","name":"Song title","y":534,"w":236,"h":40,"group":"Name plate","c1":"#241603","text":"","bind":"title","font":"Cinzel","size":21},
+		{"id":"astro-15","type":"text","name":"Artist","y":562,"w":230,"h":40,"group":"Name plate","c1":"#38240a","text":"","bind":"artist","font":"Cormorant Garamond","size":17},
+		{"id":"astro-16","name":"Brass key","x":116,"y":640,"w":44,"h":44,"group":"Brass buttons","shape":"ellipse","mat":"brass","c1":"#dcb561","c2":"#5a3b0b","bevel":1,"shadow":0.7,"action":"prev"},
+		{"id":"astro-17","name":"Back sign","x":116,"y":640,"w":17.6,"h":17.6,"group":"Brass buttons","shape":"ic_prev","c1":"#231503","action":"prev"},
+		{"id":"astro-18","name":"Brass key","y":640,"w":60,"h":60,"group":"Brass buttons","shape":"ellipse","mat":"brass","c1":"#dcb561","c2":"#5a3b0b","bevel":1,"shadow":0.7,"action":"play"},
+		{"id":"astro-19","name":"Play / pause sign","y":640,"w":24,"h":24,"group":"Brass buttons","shape":"ic_pp","c1":"#231503","action":"play"},
+		{"id":"astro-20","name":"Brass key","x":244,"y":640,"w":44,"h":44,"group":"Brass buttons","shape":"ellipse","mat":"brass","c1":"#dcb561","c2":"#5a3b0b","bevel":1,"shadow":0.7,"action":"next"},
+		{"id":"astro-21","name":"Next sign","x":244,"y":640,"w":17.6,"h":17.6,"group":"Brass buttons","shape":"ic_next","c1":"#231503","action":"next"},
+		{"id":"astro-22","name":"Night disc","y":712,"w":40,"h":40,"group":"Moon dial","shape":"ellipse","c1":"#171533","strokeW":2,"strokeC":"#dcb764","metalEdge":true,"action":"volume"},
+		{"id":"astro-23","name":"Moon","y":712,"w":30,"h":30,"group":"Moon dial","shape":"crescent","inner":0.6,"c1":"#f7ecc8","glow":0.4,"glowC":"#f7ecc8","action":"volume","react":"turn","source":"volume","amt":0.66},
+		{"id":"astro-24","name":"Back star","x":36,"y":60,"w":34,"h":34,"shape":"star","sides":8,"mat":"brass","c1":"#e6c474","c2":"#6d4a12","bevel":0.8,"action":"themes"}
+	],
+	"kit": {"font":"Cinzel","ink":"#f6e6b8","ink2":"#c3ad74","accent":"#ffd36a","card":{"corner":10,"c1":"#10163a","mat":"stars","c2":"#37408c","strokeW":2,"strokeC":"#dcb764","metalEdge":true},"bar":{"corner":30,"mat":"brass","c1":"#7d5e25","strokeW":1,"strokeC":"#f0cf7d","c2":"#2c1d05","bevel":1}}
+}

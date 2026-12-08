@@ -12,7 +12,8 @@ import Animated, {
 	withTiming,
 } from 'react-native-reanimated'
 import { useIsFocused } from 'expo-router'
-import { useTheme } from '../ThemeProvider'
+import { Image as Picture } from 'expo-image'
+import { useSurfaces, useTheme } from '../ThemeProvider'
 import { LiquidBackdrop } from '../glass/LiquidGlass'
 import { gearPath, paintScene, type SceneSpec, type SkiaKit } from './scenes'
 import { withAlpha } from '../../utils/color'
@@ -191,6 +192,7 @@ interface ThemeBackdropProps {
  */
 export function ThemeBackdrop({ width, height, strength = 1 }: ThemeBackdropProps) {
 	const theme = useTheme()
+	const surfaces = useSurfaces()
 	// Tab screens stay mounted after first visit; without this, every visited
 	// tab keeps running its own set of looping animations in the background.
 	const isFocused = useIsFocused()
@@ -211,6 +213,14 @@ export function ThemeBackdrop({ width, height, strength = 1 }: ThemeBackdropProp
 	})
 
 	if (theme.liquidGlass) return <LiquidBackdrop />
+
+	// a worn skin brings its own wallpaper
+	if (surfaces)
+		return (
+			<View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents="none">
+				<Picture source={{ uri: surfaces.background }} style={StyleSheet.absoluteFill} contentFit="cover" />
+			</View>
+		)
 
 	const moving = motion && isFocused && intensity > 0 && scene !== 'none' && scene !== 'brushed' && scene !== 'soft'
 

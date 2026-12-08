@@ -1,6 +1,7 @@
 import React from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useThemeStore } from '../stores/themeStore'
+import { useCanvasSkinStore } from '../stores/canvasSkinStore'
 import { DEFAULT_THEME_ID } from '../themes'
 import { logFailure } from '../stores/apiLogStore'
 
@@ -23,6 +24,13 @@ export class ThemeSafetyNet extends React.Component<{ children: React.ReactNode 
 
 	componentDidCatch(error: Error) {
 		logFailure('storage', error)
+		// a layered skin is taken off first; the classic player takes over
+		const layered = useCanvasSkinStore.getState()
+		if (layered.activeRef) {
+			layered.wear(null)
+			this.setState({ failed: false, removed: 'Your layered skin' })
+			return
+		}
 		const store = useThemeStore.getState()
 		const onCustom = store.previewTheme !== null || store.activeThemeId !== DEFAULT_THEME_ID
 		if (!onCustom) return

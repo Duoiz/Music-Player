@@ -1,0 +1,29 @@
+{
+	"name": "Ember rune ring",
+	"bg": {"mat":"radial","c1":"#2a323d","c2":"#090b0f"},
+	"layers": [
+		{"id":"rune-1","name":"Stone disc","y":300,"w":346,"h":346,"group":"Rune ring","shape":"ellipse","warp":"jagged","warpAmt":0.12,"warpN":24,"mat":"stone","c1":"#615a50","c2":"#221e1a","bevel":0.9,"shadow":1},
+		{"id":"rune-2","name":"Bronze rim","y":300,"w":320,"h":320,"group":"Rune ring","shape":"ring","inner":0.93,"mat":"brass","c1":"#9a773b","c2":"#33230c","bevel":0.8},
+		{"id":"rune-3","name":"Rune channel","y":300,"w":298,"h":298,"group":"Rune ring","shape":"ring","inner":0.74,"mat":"stone","c1":"#312b26","c2":"#130f0d","inset":0.7},
+		{"id":"rune-4","type":"text","name":"Runes","y":300,"w":258,"h":40,"group":"Rune ring","c1":"#ffb347","glow":0.35,"glowC":"#ff7a1a","text":"ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ","font":"Noto Sans Runic","size":21,"arc":360,"react":"glow","source":"beat","amt":0.55},
+		{"id":"rune-5","name":"Inner rim","y":300,"w":228,"h":228,"group":"Rune ring","shape":"ring","inner":0.9,"mat":"brass","c1":"#bd9650","c2":"#432f11","bevel":1,"shadow":0.4},
+		{"id":"rune-6","name":"Hearth","y":300,"w":206,"h":206,"group":"Rune ring","shape":"ellipse","mat":"radial","c1":"#33241a","c2":"#0b0704","inset":1},
+		{"id":"rune-7","name":"Rivets","y":300,"w":9,"h":9,"group":"Rune ring","shape":"ellipse","mat":"radial","c1":"#f0d391","c2":"#42300f","repeat":"circle","copies":16,"spread":156},
+		{"id":"rune-8","name":"Clasps","y":300,"w":34,"h":48,"group":"Rune ring","shape":"shield","mat":"brass","c1":"#caa359","c2":"#4d3511","bevel":1,"shadow":0.5,"repeat":"circle","copies":4,"spread":158},
+		{"id":"rune-9","type":"text","name":"Song title","y":254,"w":168,"h":40,"c1":"#f3e5c8","shadow":0.5,"text":"","bind":"title","font":"Cormorant Garamond","size":29},
+		{"id":"rune-10","type":"text","name":"Artist","y":282,"w":160,"h":40,"c1":"#cfb98f","text":"","bind":"artist","font":"Cormorant Garamond","size":17,"weight":600},
+		{"id":"rune-11","type":"meter","name":"Ember seek","y":322,"w":148,"h":46,"shape":"rect","mat":"none","meter":"sparks","count":22,"m1":"#ffb02e","m2":"#7a2400","action":"seek"},
+		{"id":"rune-12","name":"Back sign","x":132,"y":364,"w":30,"h":30,"group":"Rune buttons","shape":"ic_prev","c1":"#e9c477","shadow":0.4,"action":"prev"},
+		{"id":"rune-13","name":"Play / pause sign","y":364,"w":32,"h":32,"group":"Rune buttons","shape":"ic_pp","c1":"#ffe0a0","glow":0.3,"glowC":"#ff8a1f","action":"play"},
+		{"id":"rune-14","name":"Next sign","x":228,"y":364,"w":30,"h":30,"group":"Rune buttons","shape":"ic_next","c1":"#e9c477","shadow":0.4,"action":"next"},
+		{"id":"rune-15","name":"Back stone","x":36,"y":62,"w":36,"h":36,"shape":"ellipse","mat":"stone","c1":"#5a534a","c2":"#24201c","bevel":0.8,"action":"themes"},
+		{"id":"rune-16","name":"Triangle","x":36,"y":63,"w":14,"h":9,"r":180,"shape":"triangle","c1":"#f0d391"},
+		{"id":"rune-17","type":"text","name":"NOW PLAYING","y":62,"w":300,"h":40,"c1":"#bfa573","text":"NOW PLAYING","font":"Cinzel","size":13,"spacing":4},
+		{"id":"rune-18","name":"Rounded","y":566,"w":244,"h":20,"group":"Stone volume","corner":10,"mat":"stone","c1":"#4a423a","c2":"#191512","bevel":0.4,"inset":0.8,"action":"volume"},
+		{"id":"rune-19","name":"Volume ember","y":566,"w":232,"h":8,"group":"Stone volume","corner":4,"mat":"gradient","c1":"#7a2500","c2":"#ffbe55","angle":0,"glow":0.3,"glowC":"#ff7a1a","action":"volume","react":"fill","source":"volume"},
+		{"id":"rune-20","type":"text","name":"VOICE OF THE HEART","y":594,"w":300,"h":40,"group":"Stone volume","c1":"#8f7c5a","text":"VOICE OF THE HEARTH","font":"Cinzel","size":10,"spacing":3},
+		{"id":"rune-21","type":"text","name":"NEXT RITE","y":648,"w":300,"h":40,"c1":"#8f7c5a","text":"NEXT RITE","font":"Cinzel","size":10,"spacing":3},
+		{"id":"rune-22","type":"text","name":"Next song","y":672,"w":300,"h":40,"c1":"#d9c49a","text":"","bind":"next","font":"Cormorant Garamond","size":20}
+	],
+	"kit": {"font":"Cormorant Garamond","ink":"#f3e5c8","ink2":"#bfa573","accent":"#ffb347","card":{"corner":8,"c1":"#453e36","mat":"stone","c2":"#1b1714","strokeW":1,"strokeC":"#8a6a35","bevel":0.7},"bar":{"corner":30,"mat":"brass","c1":"#6d5228","strokeW":1,"strokeC":"#3a4666","c2":"#241807","bevel":0.8}}
+}

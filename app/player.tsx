@@ -28,6 +28,8 @@ import { useHapticFeedback } from '../src/hooks/useHapticFeedback'
 import { useAudioReactivity } from '../src/hooks/useAudioReactivity'
 import { AlbumBeatVisualizer } from '../src/components/AlbumBeatVisualizer'
 import { useAlbumGeometry } from '../src/hooks/useAlbumGeometry'
+import { CanvasPlayer } from '../src/components/canvasPlayer/CanvasPlayer'
+import { useWornSkin } from '../src/stores/canvasSkinStore'
 import Animated from 'react-native-reanimated'
 import { extractImageColors } from '../src/utils/imageColors'
 import { withAlpha } from '../src/utils/color'
@@ -36,12 +38,22 @@ import type { RepeatMode } from '../src/types'
 const { width: SCREEN_WIDTH } = Dimensions.get('window')
 const ALBUM_ART_SIZE = SCREEN_WIDTH - 80
 
+/** Now playing: the layered skin being worn, or else the themed player. */
+export default function PlayerScreen() {
+	const router = useRouter()
+	const worn = useWornSkin()
+	const close = useCallback(() => router.back(), [router])
+	const edit = useCallback(() => router.push('/skin-studio'), [router])
+	if (worn) return <CanvasPlayer skin={worn} onClose={close} onEdit={edit} />
+	return <ThemedPlayer />
+}
+
 /**
  * Full-screen Now Playing modal.
  * Album art, song info, seekable progress bar, controls,
  * volume slider, shuffle/repeat toggles.
  */
-export default function PlayerScreen() {
+function ThemedPlayer() {
 	const theme = useTheme()
 	const skin = useSkin()
 	const liquidGlassEnabled = useLiquidGlassEnabled()

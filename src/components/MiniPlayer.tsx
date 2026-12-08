@@ -6,6 +6,7 @@ import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useRouter } from 'expo-router'
 import { useSkin, useTheme } from './ThemeProvider'
+import { Dressing } from './Dressing'
 import { LiquidGlassSurface, useLiquidGlassEnabled } from './glass/LiquidGlass'
 import { usePlayerStore } from '../stores/playerStore'
 
@@ -168,6 +169,7 @@ export function MiniPlayer() {
 			onPress={() => router.push('/player')}
 			activeOpacity={0.9}
 		>
+			<Dressing part="bar" />
 			{theme.useBlur ? (
 				<BlurView intensity={theme.metrics.blurIntensity} tint={skin.tab.blurTint}>
 					<View style={{ backgroundColor: theme.colors.tabBarBackground }}>

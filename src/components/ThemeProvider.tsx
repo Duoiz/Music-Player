@@ -6,10 +6,14 @@ import { useLayoutStore } from '../stores/layoutStore'
 import { applyLayoutToTheme } from '../utils/layout'
 import { normalizeTheme } from '../utils/themeSchema'
 import { getSkin, type Skin } from '../utils/skin'
+import { useSkinDress, type Surfaces } from '../hooks/useSkinDress'
+import { findSkin, useCanvasSkinStore } from '../stores/canvasSkinStore'
 
 interface ThemeValue {
 	theme: ResolvedTheme
 	skin: Skin
+	/** pictures painted from a worn layered skin; null under a classic theme */
+	surfaces: Surfaces | null
 }
 
 const ThemeContext = createContext<ThemeValue | null>(null)
@@ -28,11 +32,21 @@ function forThisPhone(theme: ResolvedTheme): ResolvedTheme {
 	return { ...theme, typography: { ...theme.typography, fontFamily: IOS_FONTS[font] } }
 }
 
-function resolve(theme: ThemeStyle, layout: LayoutSettings): ThemeValue {
+function resolve(
+	theme: ThemeStyle,
+	layout: LayoutSettings,
+	surfaces: Surfaces | null = null,
+	font?: string
+): ThemeValue {
 	// the layout scales a validated theme, and may go past the theme's own limits
 	const scaled = applyLayoutToTheme(normalizeTheme(theme), layout) as ResolvedTheme
-	const ready = forThisPhone(scaled)
-	return { theme: ready, skin: getSkin(ready) }
+	// painted surfaces are solid: validation turns blur back on for some materials,
+	// and a blurred pane would cover the picture
+	const solid = surfaces ? { ...scaled, useBlur: false } : scaled
+	// a worn skin's lettering is loaded separately, so validation doesn't know its name
+	const lettered = font ? { ...solid, typography: { ...solid.typography, fontFamily: font } } : solid
+	const ready = forThisPhone(lettered)
+	return { theme: ready, skin: getSkin(ready), surfaces }
 }
 
 /**
@@ -45,12 +59,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 	const previewTheme = useThemeStore((s) => s.previewTheme)
 	const customThemes = useThemeStore((s) => s.customThemes)
 	const layout = useLayoutStore((s) => s.layout)
+	const wornRef = useCanvasSkinStore((s) => s.activeRef)
+	const worn = useCanvasSkinStore((s) => findSkin(s.saved, s.activeRef))
+	// a theme being tried on is seen as it is, over any worn skin
+	const dress = useSkinDress(previewTheme ? null : worn, wornRef)
 
 	const value = useMemo(
-		() => resolve(getActiveTheme(), layout),
+		() =>
+			dress
+				? resolve(dress.theme, layout, dress.surfaces, dress.font)
+				: resolve(getActiveTheme(), layout),
 		// getActiveTheme reads the three theme values listed after it
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[getActiveTheme, activeThemeId, previewTheme, customThemes, layout]
+		[dress, getActiveTheme, activeThemeId, previewTheme, customThemes, layout]
 	)
 
 	return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
@@ -76,6 +97,11 @@ function useThemeValue(): ThemeValue {
  */
 export function useTheme(): ResolvedTheme {
 	return useThemeValue().theme
+}
+
+/** The worn skin's painted pictures, or null under a classic theme. */
+export function useSurfaces(): Surfaces | null {
+	return useThemeValue().surfaces
 }
 
 /** Ready-made styles for the current theme. */

@@ -7,6 +7,7 @@ import {
 	Animated,
 } from 'react-native'
 import { useSkin, useTheme } from './ThemeProvider'
+import { Dressing } from './Dressing'
 
 interface SearchBarProps {
 	onSearch: (query: string) => void
@@ -89,6 +90,7 @@ export function SearchBar({
 				},
 			]}
 		>
+			<Dressing part="card" radius={theme.metrics.borderRadiusMedium} />
 			<TouchableOpacity onPress={handleSubmit} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} activeOpacity={0.7}>
 				<Ionicons name="search" size={20} color={theme.colors.textSecondary} style={styles.searchIcon} />
 			</TouchableOpacity>
